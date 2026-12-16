@@ -2,7 +2,7 @@
 
 import { Globe2, Target, ArrowRight, Clock, RotateCw, Loader2, AlertTriangle, CheckCircle2, X, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export default function Dashboard() {
   const [stats, setStats] = useState({
@@ -16,9 +16,17 @@ export default function Dashboard() {
   const [scanStatus, setScanStatus] = useState<{ type: 'success' | 'error' | 'partial'; message: string } | null>(null);
   const [lastSyncTime, setLastSyncTime] = useState<string>("Live");
   const [dbConnected, setDbConnected] = useState<boolean>(true);
+  const isFetchingRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
 
-  const loadData = () => {
-    fetch("/api/stats", { cache: "no-store" })
+  const loadData = useCallback(() => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    fetch("/api/stats", { cache: "no-store", signal: controller.signal })
       .then((res) => {
         if (!res.ok) throw new Error("Stats request failed");
         return res.json();
@@ -34,10 +42,15 @@ export default function Dashboard() {
         setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
         setDbConnected(true);
       })
-      .catch(() => {
-        setDbConnected(false);
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          setDbConnected(false);
+        }
+      })
+      .finally(() => {
+        isFetchingRef.current = false;
       });
-  };
+  }, []);
 
   const triggerScan = async () => {
     setIsScanning(true);
@@ -57,6 +70,7 @@ export default function Dashboard() {
             message: `Orders check completed! Found ${data.newLeadsFound || 0} new orders across active platforms.`
           });
         }
+        isFetchingRef.current = false;
         loadData();
       } else {
         const errorMsg = data.error || data.message || "Failed to scan orders from remote platforms";
@@ -76,9 +90,19 @@ export default function Dashboard() {
 
   useEffect(() => {
     loadData();
-    const interval = setInterval(loadData, 15000); // Live real-time polling every 15s
-    return () => clearInterval(interval);
-  }, []);
+    const interval = setInterval(() => {
+      if (!document.hidden) loadData();
+    }, 15000);
+    const onVisibility = () => {
+      if (!document.hidden) loadData();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+      abortRef.current?.abort();
+    };
+  }, [loadData]);
 
   const getPlatformBadge = (platform: string, leadType: string) => {
     switch (platform) {

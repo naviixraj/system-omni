@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo, useDeferredValue } from "react";
 import { Loader2, Save, Globe2, Search, Filter, ArrowUpDown, X, Zap, Target, CheckCircle2, XCircle, AlertTriangle, Activity, Trash2, Mail, Phone, Smartphone, Gauge, Archive, MapPin, ExternalLink, Layers, Sparkles, Copy, Check, RotateCw, SlidersHorizontal } from "lucide-react";
 
 export default function Discovery() {
@@ -13,6 +13,8 @@ export default function Discovery() {
   const [selectedPlatform, setSelectedPlatform] = useState("ALL"); 
   const [issueFilter, setIssueFilter] = useState("ALL"); 
   const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearch = useDeferredValue(searchQuery);
+  const [visibleCount, setVisibleCount] = useState(40);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [copiedPrice, setCopiedPrice] = useState(false);
   const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
@@ -158,34 +160,40 @@ export default function Discovery() {
     setIsAnalyzing(false);
   };
 
-  let filteredJobs = (Array.isArray(jobs) ? jobs : []).filter((job) => {
-    if (activeTab !== "ALL" && job.leadType !== activeTab) return false;
-    if (selectedPlatform !== "ALL" && job.platform !== selectedPlatform) return false;
-    if (issueFilter !== "ALL" && job.issueDetected !== issueFilter) return false;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      const matchTitle = job.title?.toLowerCase().includes(q);
-      const matchDistrict = job.district?.toLowerCase().includes(q);
-      const matchPlatform = job.platform?.toLowerCase().includes(q);
-      const matchIssue = job.issueDetected?.toLowerCase().includes(q);
-      if (!matchTitle && !matchDistrict && !matchPlatform && !matchIssue) return false;
-    }
-    return true;
-  });
+  useEffect(() => {
+    setVisibleCount(40);
+  }, [activeTab, selectedPlatform, issueFilter, sortOrder, deferredSearch]);
 
-  filteredJobs = filteredJobs.sort((a, b) => {
-    // 1. If user is specifically on LOCAL tab, prioritize bugged local websites first
-    if (activeTab === "LOCAL") {
-      const isBuggedA = (a.issueDetected && a.issueDetected !== 'NO_WEBSITE') ? 1 : 0;
-      const isBuggedB = (b.issueDetected && b.issueDetected !== 'NO_WEBSITE') ? 1 : 0;
-      if (isBuggedA !== isBuggedB) return isBuggedB - isBuggedA;
-    }
+  const filteredJobs = useMemo(() => {
+    const q = deferredSearch.toLowerCase().trim();
+    const list = (Array.isArray(jobs) ? jobs : []).filter((job) => {
+      if (activeTab !== "ALL" && job.leadType !== activeTab) return false;
+      if (selectedPlatform !== "ALL" && job.platform !== selectedPlatform) return false;
+      if (issueFilter !== "ALL" && job.issueDetected !== issueFilter) return false;
+      if (q) {
+        const matchTitle = job.title?.toLowerCase().includes(q);
+        const matchDistrict = job.district?.toLowerCase().includes(q);
+        const matchPlatform = job.platform?.toLowerCase().includes(q);
+        const matchIssue = job.issueDetected?.toLowerCase().includes(q);
+        if (!matchTitle && !matchDistrict && !matchPlatform && !matchIssue) return false;
+      }
+      return true;
+    });
 
-    // 2. Normal sorting for All Leads and Freelance Projects
-    if (sortOrder === "BUDGET_DESC") return parseBudget(b.budget || b.issueDetected) - parseBudget(a.budget || a.issueDetected);
-    if (sortOrder === "BUDGET_ASC") return parseBudget(a.budget || a.issueDetected) - parseBudget(b.budget || b.issueDetected);
-    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-  });
+    return list.sort((a, b) => {
+      // 1. If user is specifically on LOCAL tab, prioritize bugged local websites first
+      if (activeTab === "LOCAL") {
+        const isBuggedA = (a.issueDetected && a.issueDetected !== 'NO_WEBSITE') ? 1 : 0;
+        const isBuggedB = (b.issueDetected && b.issueDetected !== 'NO_WEBSITE') ? 1 : 0;
+        if (isBuggedA !== isBuggedB) return isBuggedB - isBuggedA;
+      }
+
+      // 2. Normal sorting for All Leads and Freelance Projects
+      if (sortOrder === "BUDGET_DESC") return parseBudget(b.budget || b.issueDetected) - parseBudget(a.budget || a.issueDetected);
+      if (sortOrder === "BUDGET_ASC") return parseBudget(a.budget || a.issueDetected) - parseBudget(b.budget || b.issueDetected);
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }, [jobs, activeTab, selectedPlatform, issueFilter, sortOrder, deferredSearch]);
 
   const resolveLeadContact = (job: any) => {
     let email = job.email || null;
@@ -487,7 +495,7 @@ export default function Discovery() {
           )}
 
           <div className="premium-panel divide-y divide-white/[0.06] overflow-hidden">
-            {filteredJobs.map((job: any) => {
+            {filteredJobs.slice(0, visibleCount).map((job: any) => {
               const { email, phone, callUrl } = resolveLeadContact(job);
               return (
                 <div 
@@ -649,6 +657,18 @@ export default function Discovery() {
               );
             })}
           </div>
+
+          {visibleCount < filteredJobs.length && (
+            <div className="flex justify-center pt-2 pb-4">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + 40)}
+                className="premium-button text-xs font-semibold px-5 py-2.5 rounded-xl min-h-[44px]"
+              >
+                Load 40 More ({filteredJobs.length - visibleCount} remaining)
+              </button>
+            </div>
+          )}
         </div>
       )}
 
