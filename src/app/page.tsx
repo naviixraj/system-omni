@@ -18,34 +18,21 @@ export default function Dashboard() {
   const [dbConnected, setDbConnected] = useState<boolean>(true);
 
   const loadData = () => {
-    // Fetch pipeline stats
-    fetch("/api/saved-jobs", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((data) => {
-        if (Array.isArray(data)) {
-          setStats((prev) => ({
-            ...prev,
-            active: data.length,
-            pitched: data.filter((j: any) => j.status === 'PITCHED').length,
-            won: data.filter((j: any) => j.status === 'WON').length,
-          }));
-          setDbConnected(true);
-        }
+    fetch("/api/stats", { cache: "no-store" })
+      .then((res) => {
+        if (!res.ok) throw new Error("Stats request failed");
+        return res.json();
       })
-      .catch(() => {
-        setDbConnected(false);
-      });
-
-    // Fetch live feed for stats and recent projects
-    fetch("/api/live-jobs", { cache: "no-store" })
-      .then((res) => res.json())
       .then((data) => {
-        if (Array.isArray(data)) {
-          setStats((prev) => ({ ...prev, discovered: data.length }));
-          setRecentProjects(data.slice(0, 6)); // Display top 6 newest projects
-          setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-          setDbConnected(true);
-        }
+        setStats({
+          discovered: data.discovered ?? 0,
+          active: data.active ?? 0,
+          pitched: data.pitched ?? 0,
+          won: data.won ?? 0,
+        });
+        setRecentProjects(Array.isArray(data.recentProjects) ? data.recentProjects : []);
+        setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        setDbConnected(true);
       })
       .catch(() => {
         setDbConnected(false);

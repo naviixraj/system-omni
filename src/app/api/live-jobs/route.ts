@@ -11,7 +11,6 @@ export async function GET() {
     const jobs = await prisma.lead.findMany({
       where: { status: 'SAVED' }, // 'SAVED' is the prisma default status for brand new leads
       orderBy: { createdAt: 'desc' },
-      take: 1000 
     });
     
     return NextResponse.json(jobs);
