@@ -455,8 +455,8 @@ export default function Pipeline() {
       {/* COLUMNS CONTAINER (DESKTOP 3-COL GRID / MOBILE ACTIVE TAB) */}
       <div className="flex-1 flex flex-col md:grid md:grid-cols-3 gap-4 pb-4">
         {renderColumn("QUEUED LEADS", "QUEUED", "bg-blue-500", "No saved leads. Hunt in the Discovery Feed!")}
-        {renderColumn("PITCHED & WAITING", "PITCHED", "bg-purple-500", "Drag leads here after sending your AI pitch.")}
-        {renderColumn("WON / CLOSED", "WON", "bg-emerald-500", "Drag deals here when the client hires you!")}
+        {renderColumn("PITCHED & WAITING", "PITCHED", "bg-purple-500", "Move leads here after sending your AI pitch.")}
+        {renderColumn("WON / CLOSED", "WON", "bg-emerald-500", "Move deals here when the client hires you!")}
       </div>
     </div>
   );

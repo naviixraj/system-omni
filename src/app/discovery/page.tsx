@@ -669,7 +669,7 @@ export default function Discovery() {
                 onClick={() => setVisibleCount((prev) => prev + 40)}
                 className="premium-button text-xs font-semibold px-5 py-2.5 rounded-xl min-h-[44px]"
               >
-                Load 40 More ({filteredJobs.length - visibleCount} remaining)
+                Load 40 More ({formatCount(filteredJobs.length - visibleCount)} remaining)
               </button>
             </div>
           )}
@@ -755,7 +755,7 @@ export default function Discovery() {
               {/* Platform Filter Section */}
               <div className="space-y-2">
                 <label className="text-xs font-semibold text-neutral-300 uppercase tracking-wider flex items-center gap-1.5">
-                  <Layers size={12} className="text-neutral-400" /> Platform ({uniquePlatforms.length + 1})
+                  <Layers size={12} className="text-neutral-400" /> Platform ({uniquePlatforms.length})
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                   <button
@@ -778,7 +778,7 @@ export default function Discovery() {
                           : "bg-white/[0.03] border-white/[0.08] text-neutral-300 hover:bg-white/[0.06]"
                       }`}
                     >
-                      {plat}
+                      {formatPlatformName(plat)}
                     </button>
                   ))}
                 </div>
@@ -819,7 +819,7 @@ export default function Discovery() {
                 onClick={() => setIsFilterSheetOpen(false)}
                 className="w-full py-3 bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-semibold text-xs rounded-xl shadow-lg transition-all cursor-pointer"
               >
-                Show Results ({filteredJobs.length})
+                Show Results ({formatCount(filteredJobs.length)})
               </button>
             </div>
           </div>
