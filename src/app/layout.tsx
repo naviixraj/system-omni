@@ -23,7 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={`${inter.className} h-screen w-screen overflow-hidden flex flex-col md:flex-row bg-[#080808] text-[#ededed]`}>
         <Sidebar />
         {/* Main Workspace with independent smooth scrolling, safe-area clearance, and mobile padding */}
-        <main className="flex-1 h-screen overflow-y-auto overflow-x-hidden pt-16 md:pt-6 pb-28 md:pb-8 p-3.5 sm:p-6 lg:p-8 custom-scrollbar touch-scroll">
+        <main className="flex-1 min-w-0 h-screen overflow-y-auto overflow-x-hidden pt-16 md:pt-6 pb-28 md:pb-8 p-3.5 sm:p-6 lg:p-8 custom-scrollbar touch-scroll">
           {children}
         </main>
       </body>

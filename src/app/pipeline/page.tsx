@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Sparkles, Loader2, Copy, Check, RotateCcw, Globe2, Trash2, Mail, Smartphone, Gauge, Archive, ArrowRight } from "lucide-react";
+import { formatPlatformName } from "@/lib/format";
 
 export default function Pipeline() {
   const [jobs, setJobs] = useState<any[]>([]);
@@ -173,21 +174,21 @@ export default function Pipeline() {
 
     return (
       <div 
-        className={`w-full md:w-[350px] flex-shrink-0 flex-col ${statusKey === mobileTab ? 'flex' : 'hidden md:flex'}`}
+        className={`w-full min-w-0 flex-col ${statusKey === mobileTab ? 'flex' : 'hidden md:flex'}`}
         onDragOver={onDragOver}
         onDrop={(e) => onDrop(e, statusKey)}
       >
-        <div className="flex justify-between items-center mb-3 px-2 py-1.5 rounded-md bg-[#0d0d0d] border border-white/[0.08]">
-          <div className="flex items-center gap-2">
-            <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`}></span>
-            <h3 className="text-xs font-semibold text-neutral-200 tracking-wider uppercase">{title}</h3>
+        <div className="flex justify-between items-center mb-3 px-3 py-2 rounded-lg bg-[#0d0e12] border border-white/[0.08]">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`}></span>
+            <h3 className="text-xs font-semibold text-neutral-200 tracking-wider uppercase truncate">{title}</h3>
           </div>
-          <span className="text-[10px] font-mono font-medium text-neutral-400 bg-white/[0.04] px-1.5 py-0.5 rounded border border-white/[0.06]">{columnJobs.length}</span>
+          <span className="text-[10px] font-mono font-medium text-neutral-300 bg-white/[0.06] px-2 py-0.5 rounded-full border border-white/[0.08] shrink-0">{columnJobs.length}</span>
         </div>
 
-        <div className={`flex-1 p-2 rounded-xl bg-[#0a0a0a] border border-white/[0.06] overflow-y-auto space-y-3 min-h-[500px] flex flex-col ${columnJobs.length === 0 ? 'border-dashed' : ''}`}>
+        <div className={`flex-1 p-2.5 rounded-xl bg-[#0a0b0e] border border-white/[0.06] overflow-y-auto space-y-3 min-h-[260px] md:min-h-[460px] flex flex-col ${columnJobs.length === 0 ? 'border-dashed' : ''}`}>
           {columnJobs.length === 0 && (
-            <div className="flex-1 flex flex-col items-center justify-center text-center p-6 text-[12px] text-neutral-400 gap-3">
+            <div className="flex flex-col items-center justify-start text-center p-6 pt-10 text-[12px] text-neutral-400 gap-3">
               <p>{emptyText}</p>
               {statusKey === 'QUEUED' && (
                 <Link
@@ -210,7 +211,7 @@ export default function Pipeline() {
             >
               <div className="flex justify-between items-start">
                 <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${getPlatformBadge(job.platform, job.leadType)}`}>
-                  {job.platform}
+                  {formatPlatformName(job.platform)}
                 </span>
 
                 <div className="flex items-center gap-1.5">
@@ -358,14 +359,14 @@ export default function Pipeline() {
                 </div>
               )}
 
-              {/* MOBILE TOUCH QUICK MOVE BUTTONS */}
-              <div className="md:hidden pt-3 mt-1 border-t border-white/[0.08] flex items-center justify-between gap-2">
-                <span className="text-[10px] text-neutral-500 uppercase tracking-wider font-semibold">Move Stage</span>
-                <div className="flex items-center gap-2">
+              {/* QUICK STAGE MOVE BUTTONS (MOBILE & DESKTOP) */}
+              <div className="pt-3 mt-1 border-t border-white/[0.08] flex items-center justify-between gap-2">
+                <span className="text-[10px] text-neutral-400 uppercase tracking-wider font-semibold">Move</span>
+                <div className="flex items-center gap-1.5 flex-wrap justify-end">
                   {job.status !== 'QUEUED' && (
                     <button
                       onClick={(e) => handleQuickMove(job.id, 'QUEUED', e)}
-                      className="min-h-[38px] text-xs font-semibold px-3 py-1.5 bg-white/[0.06] active:bg-white/[0.15] active:scale-95 text-neutral-200 rounded-xl border border-white/[0.1] transition-all cursor-pointer"
+                      className="min-h-[34px] text-[11px] font-semibold px-2.5 py-1 bg-white/[0.06] hover:bg-white/[0.12] active:scale-95 text-neutral-200 rounded-lg border border-white/[0.1] transition-all cursor-pointer whitespace-nowrap"
                     >
                       ← Queued
                     </button>
@@ -373,7 +374,7 @@ export default function Pipeline() {
                   {job.status !== 'PITCHED' && (
                     <button
                       onClick={(e) => handleQuickMove(job.id, 'PITCHED', e)}
-                      className="min-h-[38px] text-xs font-semibold px-3 py-1.5 bg-purple-500/20 active:bg-purple-500/30 active:scale-95 text-purple-200 rounded-xl border border-purple-500/30 transition-all cursor-pointer"
+                      className="min-h-[34px] text-[11px] font-semibold px-2.5 py-1 bg-purple-500/20 hover:bg-purple-500/30 active:scale-95 text-purple-200 rounded-lg border border-purple-500/30 transition-all cursor-pointer whitespace-nowrap"
                     >
                       {job.status === 'QUEUED' ? 'Pitched →' : '← Pitched'}
                     </button>
@@ -381,9 +382,9 @@ export default function Pipeline() {
                   {job.status !== 'WON' && (
                     <button
                       onClick={(e) => handleQuickMove(job.id, 'WON', e)}
-                      className="min-h-[38px] text-xs font-semibold px-3 py-1.5 bg-emerald-500/20 active:bg-emerald-500/30 active:scale-95 text-emerald-200 rounded-xl border border-emerald-500/30 transition-all cursor-pointer"
+                      className="min-h-[34px] text-[11px] font-semibold px-2.5 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 active:scale-95 text-emerald-200 rounded-lg border border-emerald-500/30 transition-all cursor-pointer whitespace-nowrap"
                     >
-                      Won 🏆
+                      Mark Won
                     </button>
                   )}
                 </div>
@@ -431,12 +432,12 @@ export default function Pipeline() {
         {[
           { key: 'QUEUED', label: 'Queued', count: jobs.filter(j => j.status === 'QUEUED').length, dot: 'bg-blue-400' },
           { key: 'PITCHED', label: 'Pitched', count: jobs.filter(j => j.status === 'PITCHED').length, dot: 'bg-purple-400' },
-          { key: 'WON', label: 'Won Deals', count: jobs.filter(j => j.status === 'WON').length, dot: 'bg-emerald-400' },
+          { key: 'WON', label: 'Won', count: jobs.filter(j => j.status === 'WON').length, dot: 'bg-emerald-400' },
         ].map((tab) => (
           <button
             key={tab.key}
             onClick={() => setMobileTab(tab.key as any)}
-            className={`flex-1 py-2.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95 min-h-[44px] cursor-pointer ${
+            className={`flex-1 py-2.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95 min-h-[44px] cursor-pointer whitespace-nowrap ${
               mobileTab === tab.key 
                 ? 'bg-white/[0.12] text-white border border-white/[0.15] shadow-sm' 
                 : 'text-neutral-400 hover:text-white'
@@ -451,8 +452,8 @@ export default function Pipeline() {
         ))}
       </div>
 
-      {/* COLUMNS CONTAINER (DESKTOP KANBAN / MOBILE ACTIVE TAB) */}
-      <div className="flex-1 flex flex-col md:flex-row gap-6 overflow-x-auto pb-4 custom-scrollbar">
+      {/* COLUMNS CONTAINER (DESKTOP 3-COL GRID / MOBILE ACTIVE TAB) */}
+      <div className="flex-1 flex flex-col md:grid md:grid-cols-3 gap-4 pb-4">
         {renderColumn("QUEUED LEADS", "QUEUED", "bg-blue-500", "No saved leads. Hunt in the Discovery Feed!")}
         {renderColumn("PITCHED & WAITING", "PITCHED", "bg-purple-500", "Drag leads here after sending your AI pitch.")}
         {renderColumn("WON / CLOSED", "WON", "bg-emerald-500", "Drag deals here when the client hires you!")}

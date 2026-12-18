@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo, useDeferredValue } from "react";
 import { Loader2, Save, Globe2, Search, Filter, ArrowUpDown, X, Zap, Target, CheckCircle2, XCircle, AlertTriangle, Activity, Trash2, Mail, Phone, Smartphone, Gauge, Archive, MapPin, ExternalLink, Layers, Sparkles, Copy, Check, RotateCw, SlidersHorizontal } from "lucide-react";
+import { formatBudget, formatCount, formatPlatformName } from "@/lib/format";
 
 export default function Discovery() {
   const [jobs, setJobs] = useState<any[]>([]);
@@ -303,52 +304,52 @@ export default function Discovery() {
   return (
     <div className="max-w-[1400px] mx-auto space-y-4 sm:space-y-6">
       {/* HEADER & SEARCH */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-white/[0.08]">
+      <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-white/[0.08]">
         <div>
-          <div className="flex items-center gap-2 text-xs text-neutral-500 mb-0.5 sm:mb-1">
+          <div className="flex items-center gap-2 text-xs text-neutral-400 mb-0.5 sm:mb-1">
             <span>Workspace</span>
-            <span>/</span>
-            <span className="text-neutral-300">Discovery</span>
+            <span aria-hidden="true">/</span>
+            <span className="text-neutral-200 font-medium">Discovery</span>
           </div>
-          <h1 className="text-lg sm:text-xl font-semibold text-white tracking-tight">Leads & Global Opportunities</h1>
+          <h1 className="text-lg sm:text-2xl font-bold text-white tracking-tight">Leads &amp; Global Opportunities</h1>
         </div>
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
           <button
             onClick={triggerLeadScan}
             disabled={isScanning}
-            className="w-full sm:w-auto px-4 py-2.5 sm:py-1.5 rounded-xl sm:rounded-md text-xs font-semibold sm:font-medium bg-white/[0.06] hover:bg-white/[0.1] active:bg-white/[0.14] text-neutral-200 border border-white/[0.1] hover:border-white/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-sm min-h-[44px] sm:min-h-0"
-            title="Scan 16+ global platforms and local maps for new orders"
+            className="premium-button w-full sm:w-auto py-2.5 sm:py-1.5 rounded-xl sm:rounded-lg text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer min-h-[44px] sm:min-h-0 whitespace-nowrap shrink-0"
+            title="Scan 16+ global platforms and local maps for new leads"
           >
             {isScanning ? (
               <>
                 <Loader2 size={14} className="animate-spin text-amber-400" />
-                <span>Checking Orders...</span>
+                <span>Syncing Leads...</span>
               </>
             ) : (
               <>
                 <RotateCw size={14} className="text-emerald-400" />
-                <span>Check for New Orders</span>
+                <span>Sync New Leads</span>
               </>
             )}
           </button>
 
-          <div className="flex items-center px-3.5 py-2.5 sm:py-1.5 gap-2 rounded-xl sm:rounded-md bg-[#121212] border border-white/[0.08] focus-within:border-white/20 transition-all w-full sm:w-72 min-h-[44px] sm:min-h-0">
-            <Search size={14} className="text-neutral-500 shrink-0" />
+          <div className="flex items-center px-3.5 py-2.5 sm:py-1.5 gap-2 rounded-xl sm:rounded-lg bg-[#111216] border border-white/[0.1] focus-within:border-blue-500/50 transition-all w-full sm:w-72 min-h-[44px] sm:min-h-0">
+            <Search size={14} className="text-neutral-400 shrink-0" />
             <input 
               type="text" 
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter leads..." 
-              className="bg-transparent border-none outline-none text-xs text-neutral-200 placeholder-neutral-500 w-full"
+              placeholder="Search leads, cities, platforms..." 
+              className="bg-transparent border-none outline-none text-xs text-neutral-100 placeholder-neutral-400 w-full"
             />
             {searchQuery && (
-              <button onClick={() => setSearchQuery("")} className="text-neutral-500 hover:text-white p-1">
+              <button onClick={() => setSearchQuery("")} className="text-neutral-400 hover:text-white p-1 cursor-pointer" aria-label="Clear search">
                 <X size={13} />
               </button>
             )}
           </div>
         </div>
-      </div>
+      </header>
 
       {/* SCAN STATUS & ERROR FEEDBACK NOTIFICATION */}
       {scanStatus && (
@@ -390,8 +391,8 @@ export default function Discovery() {
       {/* SEGMENTED FILTER ROW */}
       <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 p-1.5 rounded-xl bg-[#0d0d0d] border border-white/[0.08]">
         {/* Segmented Pills & Mobile Filters Trigger */}
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5 flex-1 min-w-0">
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1 py-0.5 flex-1 min-w-0">
             {[
               { id: "ALL", label: "All Leads", count: jobs.length },
               { id: "GLOBAL", label: "Freelance", count: jobs.filter(j => j.leadType === "GLOBAL").length },
@@ -400,15 +401,15 @@ export default function Discovery() {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-3 py-2 sm:py-1.5 rounded-lg sm:rounded-md text-xs font-semibold sm:font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 sm:gap-2 shrink-0 min-h-[38px] sm:min-h-0 ${
+                className={`px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg sm:rounded-md text-xs font-semibold sm:font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 shrink-0 min-h-[38px] sm:min-h-0 cursor-pointer ${
                   activeTab === tab.id 
                     ? "bg-white/[0.12] text-white border border-white/[0.15] shadow-sm" 
                     : "text-neutral-400 hover:text-neutral-200 border border-transparent"
                 }`}
               >
                 <span>{tab.label}</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${activeTab === tab.id ? "bg-white/[0.15] text-neutral-200" : "bg-white/[0.04] text-neutral-500"}`}>
-                  {tab.count}
+                <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono tabular-nums ${activeTab === tab.id ? "bg-white/[0.15] text-neutral-100" : "bg-white/[0.04] text-neutral-400"}`}>
+                  {formatCount(tab.count)}
                 </span>
               </button>
             ))}
@@ -443,7 +444,7 @@ export default function Discovery() {
               <option value="ALL" className="bg-[#121212]">All Platforms ({uniquePlatforms.length})</option>
               {uniquePlatforms.map((plat) => (
                 <option key={plat} value={plat} className="bg-[#121212]">
-                  {plat}
+                  {formatPlatformName(plat)}
                 </option>
               ))}
             </select>
@@ -507,7 +508,7 @@ export default function Discovery() {
                     <div className="flex items-center justify-between sm:justify-start gap-2 mb-1.5">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${getPlatformBadge(job.platform, job.leadType)}`}>
-                          {job.platform}
+                          {formatPlatformName(job.platform)}
                         </span>
 
                         {job.leadType === 'LOCAL' && job.issueDetected && (
@@ -534,7 +535,7 @@ export default function Discovery() {
 
                       {/* Mobile-only budget pill at top-right */}
                       <span className="sm:hidden text-xs font-mono font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 shrink-0">
-                        {job.leadType === 'LOCAL' ? 'High Target' : job.budget}
+                        {job.leadType === 'LOCAL' ? 'High Target' : formatBudget(job.budget)}
                       </span>
                     </div>
 
@@ -546,7 +547,7 @@ export default function Discovery() {
                   <div className="flex items-center justify-between sm:justify-end gap-2.5 w-full sm:w-auto pt-2 sm:pt-0 border-t border-white/[0.04] sm:border-none">
                     {/* Desktop-only budget */}
                     <span className="hidden sm:inline-block text-xs font-mono font-medium text-neutral-300">
-                      {job.leadType === 'LOCAL' ? 'High Target' : job.budget}
+                      {job.leadType === 'LOCAL' ? 'High Target' : formatBudget(job.budget)}
                     </span>
 
                     <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
@@ -623,22 +624,25 @@ export default function Discovery() {
                           <Phone size={15} />
                         </a>
 
-                        {/* Quick Mail outreach */}
-                        <a
-                          href={`mailto:${email}?subject=${encodeURIComponent(`Website Upgrade for ${job.title}`)}&body=${encodeURIComponent(`Hi ${job.title} Team,\n\nI reviewed your online presence in ${job.district || "your area"} and noticed some high-impact areas where we can increase customer conversions.\n\nLet me know if you would be open to a quick 5-minute chat.`)}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="w-9 h-9 sm:w-auto sm:h-auto p-2 sm:p-1.5 flex items-center justify-center text-blue-400 hover:text-blue-300 active:bg-blue-500/20 rounded-lg sm:rounded border border-blue-500/20 transition-colors shrink-0"
-                          title={`Send Email to ${email}`}
-                        >
-                          <Mail size={15} />
-                        </a>
+                        {/* Quick Mail outreach (only when real email exists) */}
+                        {job.email && (
+                          <a
+                            href={`mailto:${job.email}?subject=${encodeURIComponent(`Website Upgrade for ${job.title}`)}&body=${encodeURIComponent(`Hi ${job.title} Team,\n\nI reviewed your online presence in ${job.district || "your area"} and noticed some high-impact areas where we can increase customer conversions.\n\nLet me know if you would be open to a quick 5-minute chat.`)}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-9 h-9 sm:w-auto sm:h-auto p-2 sm:p-1.5 flex items-center justify-center text-blue-400 hover:text-blue-300 active:bg-blue-500/20 rounded-lg sm:rounded border border-blue-500/20 transition-colors shrink-0"
+                            title={`Send Email to ${job.email}`}
+                          >
+                            <Mail size={15} />
+                          </a>
+                        )}
 
                         {/* Dismiss / Delete Lead Button */}
                         <button 
                           onClick={(e) => deleteJob(job.id, e)} 
                           disabled={deletingId === job.id}
-                          className="w-9 h-9 sm:w-auto sm:h-auto p-2 sm:p-1.5 flex items-center justify-center text-neutral-500 hover:text-red-400 active:bg-red-500/20 rounded-lg sm:rounded transition-colors shrink-0"
+                          className="w-9 h-9 sm:w-auto sm:h-auto p-2 sm:p-1.5 flex items-center justify-center text-neutral-400 hover:text-red-400 active:bg-red-500/20 rounded-lg sm:rounded transition-colors shrink-0 cursor-pointer"
                           title="Dismiss / Delete Lead"
+                          aria-label="Dismiss Lead"
                         >
                           {deletingId === job.id ? <Loader2 size={13} className="animate-spin text-red-400" /> : <Trash2 size={15} />}
                         </button>
@@ -647,9 +651,9 @@ export default function Discovery() {
                       {/* Move to Pipeline Button */}
                       <button 
                         onClick={(e) => saveJob(job, e)} 
-                        className="h-9 sm:h-auto px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 active:scale-95 rounded-lg border border-blue-500/30 flex items-center gap-1.5 transition-all shadow-sm shrink-0"
+                        className="premium-button-primary h-9 sm:h-auto px-3.5 py-1.5 text-xs font-semibold rounded-lg flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
                       >
-                        <Save size={13} /> Pipeline
+                        <Save size={13} /> Add to Pipeline
                       </button>
                     </div>
                   </div>
