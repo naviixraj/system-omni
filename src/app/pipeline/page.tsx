@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Sparkles, Loader2, Copy, Check, RotateCcw, Globe2, Trash2, Mail, Smartphone, Gauge, Archive, ArrowRight, AlertTriangle } from "lucide-react";
-import { formatPlatformName } from "@/lib/format";
+import { formatPlatformName, extractLeadEmail } from "@/lib/format";
 import { evaluateFirstWin } from "@/lib/first-win";
 import BidTrackerPill from "@/components/BidTrackerPill";
 
@@ -396,25 +396,40 @@ export default function Pipeline() {
                   </div>
 
                   {(() => {
-                    let targetEmail = job.email || "";
-                    if (!targetEmail && job.url && job.url.includes('.')) {
-                      try {
-                        const urlObj = new URL(job.url.startsWith('http') ? job.url : 'http://' + job.url);
-                        const host = urlObj.hostname.replace(/^www\./, '');
-                        if (host && host.includes('.')) targetEmail = `contact@${host}`;
-                      } catch {}
+                    const targetEmail = extractLeadEmail(job);
+                    if (targetEmail) {
+                      return (
+                        <a
+                          href={`mailto:${targetEmail}?subject=${encodeURIComponent(`Partnership / Web Proposal: ${job.title}`)}&body=${encodeURIComponent(pitches[job.id])}`}
+                          className="w-full min-h-[44px] py-2.5 px-3 bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white border border-blue-400/30 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 shadow-md transition-all"
+                          title={`Send pitch to ${targetEmail}`}
+                        >
+                          <Mail size={14} /> Send Email ({targetEmail})
+                        </a>
+                      );
                     }
-                    if (!targetEmail && job.title) {
-                      const slug = job.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20);
-                      targetEmail = `info@${slug}.com`;
+                    if (job.url && job.leadType !== 'LOCAL') {
+                      return (
+                        <a
+                          href={job.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-full min-h-[44px] py-2.5 px-3 bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white border border-blue-400/30 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 shadow-md transition-all"
+                          title={`Open listing on ${formatPlatformName(job.platform)} to submit pitch`}
+                        >
+                          <Globe2 size={14} /> Submit Pitch on {formatPlatformName(job.platform)}
+                        </a>
+                      );
                     }
                     return (
                       <a
-                        href={`mailto:${targetEmail}?subject=${encodeURIComponent(`Partnership / Web Proposal: ${job.title}`)}&body=${encodeURIComponent(pitches[job.id])}`}
-                        className="w-full min-h-[44px] py-2.5 px-3 bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white border border-blue-400/30 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 shadow-md transition-all"
-                        title={`Send pitch to ${targetEmail}`}
+                        href={`https://www.google.com/search?q=${encodeURIComponent(job.title + " " + (job.district || "") + " email contact")}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full min-h-[44px] py-2.5 px-3 bg-white/[0.06] hover:bg-white/[0.12] active:scale-[0.98] text-neutral-200 border border-white/[0.12] rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all"
+                        title="No verified email on record — search contact on Google"
                       >
-                        <Mail size={14} /> Send Email ({targetEmail})
+                        <Mail size={14} /> Find Contact Email
                       </a>
                     );
                   })()}

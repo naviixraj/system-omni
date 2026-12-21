@@ -52,3 +52,14 @@ export function formatTimeLeft(expiresAt?: string | Date | null): string | null 
   const days = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
   return `Ends in ${days}d`;
 }
+
+export function extractLeadEmail(job: any): string | null {
+  const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
+  for (const field of [job?.email, job?.contactInfo, job?.description]) {
+    if (typeof field === 'string') {
+      const match = field.match(emailRegex);
+      if (match) return match[0];
+    }
+  }
+  return null;
+}

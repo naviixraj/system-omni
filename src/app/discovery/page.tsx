@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo, useDeferredValue } from "react";
 import { Loader2, Save, Globe2, Search, Filter, ArrowUpDown, X, Zap, Target, CheckCircle2, XCircle, AlertTriangle, Activity, Trash2, Mail, Phone, Smartphone, Gauge, Archive, MapPin, ExternalLink, Layers, Sparkles, Copy, Check, RotateCw, SlidersHorizontal, ShieldCheck, Clock, Ban, ChevronDown, ChevronUp } from "lucide-react";
-import { formatBudget, formatCount, formatPlatformName, formatTimeLeft } from "@/lib/format";
+import { formatBudget, formatCount, formatPlatformName, formatTimeLeft, extractLeadEmail } from "@/lib/format";
 import BidTrackerPill from "@/components/BidTrackerPill";
 import {
   NICHE_CATEGORIES,
@@ -313,21 +313,7 @@ export default function Discovery() {
   }, [jobs, activeTab, selectedPlatform, issueFilter, sortOrder, deferredSearch, firstWinConfig, selectedNiches]);
 
   const resolveLeadContact = (job: any) => {
-    let email = job.email || null;
-    if (!email && job.url && job.url.includes('.')) {
-      try {
-        const urlObj = new URL(job.url.startsWith('http') ? job.url : 'http://' + job.url);
-        const host = urlObj.hostname.replace(/^www\./, '');
-        if (host && host.includes('.')) {
-          email = `contact@${host}`;
-        }
-      } catch {}
-    }
-    if (!email && job.title) {
-      const slug = job.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20);
-      email = `info@${slug}.com`;
-    }
-
+    const email = extractLeadEmail(job);
     const phone = job.phone || null;
     const callUrl = phone 
       ? `tel:${phone}` 
@@ -1033,12 +1019,12 @@ export default function Discovery() {
                         </a>
 
                         {/* Quick Mail outreach (only when real email exists) */}
-                        {job.email && (
+                        {email && (
                           <a
-                            href={`mailto:${job.email}?subject=${encodeURIComponent(`Website Upgrade for ${job.title}`)}&body=${encodeURIComponent(`Hi ${job.title} Team,\n\nI reviewed your online presence in ${job.district || "your area"} and noticed some high-impact areas where we can increase customer conversions.\n\nLet me know if you would be open to a quick 5-minute chat.`)}`}
+                            href={`mailto:${email}?subject=${encodeURIComponent(`Website Upgrade for ${job.title}`)}&body=${encodeURIComponent(`Hi ${job.title} Team,\n\nI reviewed your online presence in ${job.district || "your area"} and noticed some high-impact areas where we can increase customer conversions.\n\nLet me know if you would be open to a quick 5-minute chat.`)}`}
                             onClick={(e) => e.stopPropagation()}
                             className="w-9 h-9 sm:w-auto sm:h-auto p-2 sm:p-1.5 flex items-center justify-center text-blue-400 hover:text-blue-300 active:bg-blue-500/20 rounded-lg sm:rounded border border-blue-500/20 transition-colors shrink-0"
-                            title={`Send Email to ${job.email}`}
+                            title={`Send Email to ${email}`}
                           >
                             <Mail size={15} />
                           </a>
@@ -1302,15 +1288,28 @@ export default function Discovery() {
                     <span>Call</span>
                   </a>
 
-                  {/* Email Button */}
-                  <a
-                    href={`mailto:${resolveLeadContact(selectedJob).email}?subject=${encodeURIComponent(`Website Upgrade for ${selectedJob.title}`)}&body=${encodeURIComponent(`Hi ${selectedJob.title} Team,\n\nI reviewed your online presence in ${selectedJob.district || "your area"} and noticed some high-impact areas where we can increase customer conversions.\n\nLet me know if you would be open to a quick 5-minute chat.`)}`}
-                    className="px-2.5 py-1.5 bg-blue-500/10 hover:bg-blue-500/20 active:bg-blue-500/30 text-blue-400 text-xs font-medium rounded-lg border border-blue-500/20 flex items-center gap-1.5 transition-colors"
-                    title={`Send email to ${resolveLeadContact(selectedJob).email}`}
-                  >
-                    <Mail size={12} />
-                    <span>Email</span>
-                  </a>
+                  {/* Email Button (real email only, or Google lookup fallback) */}
+                  {resolveLeadContact(selectedJob).email ? (
+                    <a
+                      href={`mailto:${resolveLeadContact(selectedJob).email}?subject=${encodeURIComponent(`Website Upgrade for ${selectedJob.title}`)}&body=${encodeURIComponent(`Hi ${selectedJob.title} Team,\n\nI reviewed your online presence in ${selectedJob.district || "your area"} and noticed some high-impact areas where we can increase customer conversions.\n\nLet me know if you would be open to a quick 5-minute chat.`)}`}
+                      className="px-2.5 py-1.5 bg-blue-500/10 hover:bg-blue-500/20 active:bg-blue-500/30 text-blue-400 text-xs font-medium rounded-lg border border-blue-500/20 flex items-center gap-1.5 transition-colors"
+                      title={`Send email to ${resolveLeadContact(selectedJob).email}`}
+                    >
+                      <Mail size={12} />
+                      <span>Email</span>
+                    </a>
+                  ) : (
+                    <a
+                      href={`https://www.google.com/search?q=${encodeURIComponent(selectedJob.title + " " + (selectedJob.district || "") + " email contact")}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2.5 py-1.5 bg-white/[0.05] hover:bg-white/[0.1] text-neutral-300 text-xs font-medium rounded-lg border border-white/[0.1] flex items-center gap-1.5 transition-colors"
+                      title="No verified email on record — search on Google"
+                    >
+                      <Search size={12} />
+                      <span>Find Email</span>
+                    </a>
+                  )}
 
                   {/* Dismiss / Delete Lead Button */}
                   <button 
