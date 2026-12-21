@@ -6,6 +6,7 @@ import { scrapeMarketplaces } from '@/lib/scrapers/marketplaces';
 import { scrapeGoogleMapsDrip } from '@/lib/scrapers/google-maps';
 import { scrapeSocial } from '@/lib/scrapers/social';
 import { scrapeRemoteBoards } from '@/lib/scrapers/remote';
+import { cleanupExpiredLeads } from '@/lib/cleanup';
 
 async function executeCronCycle() {
   console.log("=== OMNI-CRON CYCLE INITIATED ===");
@@ -42,7 +43,16 @@ async function executeCronCycle() {
     }
   });
 
-  let finalCount = initialCount;
+  let afterScrapeCount = initialCount;
+  try {
+    afterScrapeCount = await prisma.lead.count();
+  } catch (e) {
+    console.warn("Could not read post-scrape lead count", e);
+  }
+
+  const expiredLeadsRemoved = await cleanupExpiredLeads();
+
+  let finalCount = afterScrapeCount;
   try {
     finalCount = await prisma.lead.count();
   } catch (e) {
@@ -50,14 +60,15 @@ async function executeCronCycle() {
   }
 
   const durationMs = Date.now() - startTime;
-  const newLeadsFound = Math.max(0, finalCount - initialCount);
+  const newLeadsFound = Math.max(0, afterScrapeCount - initialCount);
 
   return {
     success: errors.length < moduleNames.length, // considered success as long as at least 1 module ran
     message: errors.length === 0 
-      ? `Omni-Cron completed successfully. Found ${newLeadsFound} new orders/leads.`
-      : `Omni-Cron partially synced. ${errors.length} module(s) encountered network issues. Found ${newLeadsFound} new orders/leads.`,
+      ? `Omni-Cron completed successfully. Found ${newLeadsFound} new leads${expiredLeadsRemoved > 0 ? `, removed ${expiredLeadsRemoved} expired` : ''}.`
+      : `Omni-Cron partially synced. ${errors.length} module(s) encountered network issues. Found ${newLeadsFound} new leads${expiredLeadsRemoved > 0 ? `, removed ${expiredLeadsRemoved} expired` : ''}.`,
     newLeadsFound,
+    expiredLeadsRemoved,
     totalLeads: finalCount,
     moduleStatuses,
     errors,

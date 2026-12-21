@@ -54,9 +54,13 @@ export default function Discovery() {
             message: `Synced ${data.newLeadsFound || 0} new orders. (${data.errors.join('; ')})`
           });
         } else {
+          const removedNote =
+            data.expiredLeadsRemoved > 0
+              ? ` Removed ${data.expiredLeadsRemoved} expired.`
+              : "";
           setScanStatus({
             type: 'success',
-            message: `Successfully checked orders! Found ${data.newLeadsFound || 0} new orders across active platforms.`
+            message: `Sync complete! Found ${data.newLeadsFound || 0} new leads across active platforms.${removedNote}`
           });
         }
         fetchJobs(); // refresh the leads list immediately

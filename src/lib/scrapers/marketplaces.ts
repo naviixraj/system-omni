@@ -9,17 +9,32 @@ export async function scrapeMarketplaces() {
     const data = await response.json();
     
     if (data.status === 'success' && data.result?.projects) {
+      const expiryCutoffMs = Date.now() - 14 * 24 * 60 * 60 * 1000;
       for (const p of data.result.projects) {
+        const postedAt = p.time_submitted ? new Date(p.time_submitted * 1000) : null;
+        if (postedAt && postedAt.getTime() < expiryCutoffMs) continue;
+
         const url = `https://www.freelancer.com/projects/${p.seo_url}`;
         const exists = await prisma.lead.findFirst({ where: { url } });
         if (!exists) {
+          const sign = p.currency?.sign || '$';
+          const min = p.budget?.minimum;
+          const max = p.budget?.maximum;
+          const budget =
+            min != null && max != null
+              ? `${sign}${min} - ${sign}${max}`
+              : min != null
+              ? `${sign}${min}+`
+              : 'Negotiable';
+
           await prisma.lead.create({
             data: {
               title: p.title,
               platform: 'FREELANCER',
-              budget: p.currency.sign + p.budget.minimum + ' - ' + p.currency.sign + p.budget.maximum,
+              budget,
               url,
-              leadType: 'GLOBAL'
+              leadType: 'GLOBAL',
+              ...(postedAt ? { postedAt } : {}),
             }
           });
         }

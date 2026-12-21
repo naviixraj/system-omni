@@ -17,7 +17,12 @@ export async function scrapeRemoteBoards() {
           return text.includes('dev') || text.includes('engineer') || text.includes('web') || text.includes('frontend') || text.includes('fullstack') || text.includes('react') || text.includes('design');
         });
 
+        const expiryCutoffMs = Date.now() - 14 * 24 * 60 * 60 * 1000;
         for (const j of webJobs.slice(0, 15)) {
+          const postedAt = j.epoch ? new Date(j.epoch * 1000) : j.date ? new Date(j.date) : null;
+          const validPostedAt = postedAt && !isNaN(postedAt.getTime()) ? postedAt : null;
+          if (validPostedAt && validPostedAt.getTime() < expiryCutoffMs) continue;
+
           const url = j.url || `https://remoteok.com/remote-jobs/${j.id}`;
           const exists = await prisma.lead.findFirst({ where: { url } });
           if (!exists) {
@@ -34,7 +39,8 @@ export async function scrapeRemoteBoards() {
                 platform: 'REMOTEOK',
                 budget,
                 url,
-                leadType: 'GLOBAL'
+                leadType: 'GLOBAL',
+                ...(validPostedAt ? { postedAt: validPostedAt } : {}),
               }
             });
           }
@@ -57,9 +63,15 @@ export async function scrapeRemoteBoards() {
       if (res.ok) {
         const xml = await res.text();
         const itemMatches = xml.match(/<item>([\s\S]*?)<\/item>/g) || [];
+        const expiryCutoffMs = Date.now() - 14 * 24 * 60 * 60 * 1000;
         for (const item of itemMatches.slice(0, 8)) {
           const titleMatch = item.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/) || item.match(/<title>(.*?)<\/title>/);
           const linkMatch = item.match(/<link>(.*?)<\/link>/);
+          const pubDateMatch = item.match(/<pubDate>(.*?)<\/pubDate>/);
+          const parsedDate = pubDateMatch ? new Date(pubDateMatch[1]) : null;
+          const validPostedAt = parsedDate && !isNaN(parsedDate.getTime()) ? parsedDate : null;
+          if (validPostedAt && validPostedAt.getTime() < expiryCutoffMs) continue;
+
           if (titleMatch && linkMatch) {
             const cleanTitle = titleMatch[1].replace(/&amp;/g, '&').replace(/&lt;.*?&gt;/g, '');
             const url = linkMatch[1];
@@ -71,7 +83,8 @@ export async function scrapeRemoteBoards() {
                   platform: 'WEWORKREMOTELY',
                   budget: '$45 - $80/hr (Contract)',
                   url,
-                  leadType: 'GLOBAL'
+                  leadType: 'GLOBAL',
+                  ...(validPostedAt ? { postedAt: validPostedAt } : {}),
                 }
               });
             }

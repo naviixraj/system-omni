@@ -83,9 +83,13 @@ export default function Dashboard() {
             message: `Synced ${data.newLeadsFound || 0} new leads. (${data.errors.join("; ")})`,
           });
         } else {
+          const removedNote =
+            data.expiredLeadsRemoved > 0
+              ? ` Removed ${data.expiredLeadsRemoved} expired.`
+              : "";
           setScanStatus({
             type: "success",
-            message: `Lead sync completed! Found ${data.newLeadsFound || 0} new leads across active platforms.`,
+            message: `Lead sync completed! Found ${data.newLeadsFound || 0} new leads across active platforms.${removedNote}`,
           });
         }
         isFetchingRef.current = false;
