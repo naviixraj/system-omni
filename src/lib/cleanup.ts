@@ -220,18 +220,18 @@ export async function cleanupExpiredLeads(batchLimit = 250): Promise<{
           leadType: 'LOCAL',
           email: null,
           url: { startsWith: 'http' },
-          NOT: { issueDetected: 'NO_WEBSITE' },
+          NOT: { issueDetected: { in: ['NO_WEBSITE', 'ERROR'] } },
         },
         select: { id: true, url: true },
         orderBy: { createdAt: 'desc' },
-        take: 25,
+        take: 40,
       });
 
       await Promise.allSettled(
         localWithoutEmail.map(async (lead) => {
           try {
             const res = await fetch(lead.url, {
-              signal: AbortSignal.timeout(4500),
+              signal: AbortSignal.timeout(8000),
               headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
             });
             if (!res.ok) return;
