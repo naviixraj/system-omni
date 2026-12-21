@@ -1,9 +1,45 @@
 import prisma from '../prisma';
 
+const JUNK_EMAIL_DOMAINS = [
+  'example.com',
+  'domain.com',
+  'email.com',
+  'sentry.io',
+  'wixpress.com',
+  'wordpress.org',
+  'w3.org',
+  'schema.org',
+  'googleapis.com',
+];
+
+function extractRealEmailFromHtml(html: string): string | null {
+  // 1. Prefer explicit mailto: links first
+  const mailtoMatches = html.match(/mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/gi) || [];
+  for (const m of mailtoMatches) {
+    const addr = m.replace(/^mailto:/i, '').trim().toLowerCase();
+    const domain = addr.split('@')[1] || '';
+    if (!JUNK_EMAIL_DOMAINS.some((j) => domain.includes(j)) && !/\.(png|jpg|jpeg|gif|svg|webp|css|js)$/i.test(addr)) {
+      return addr;
+    }
+  }
+
+  // 2. Fallback to visible email addresses in HTML
+  const textMatches = html.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
+  for (const raw of textMatches) {
+    const addr = raw.trim().toLowerCase();
+    const domain = addr.split('@')[1] || '';
+    if (!JUNK_EMAIL_DOMAINS.some((j) => domain.includes(j)) && !/\.(png|jpg|jpeg|gif|svg|webp|css|js)$/i.test(addr)) {
+      return addr;
+    }
+  }
+
+  return null;
+}
+
 // ==========================================
 // THE LIVE WEBSITE AUDIT ENGINE
 // ==========================================
-async function auditWebsite(url: string): Promise<string | null> {
+async function auditWebsite(url: string): Promise<{ issueDetected: string | null; extractedEmail: string | null }> {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 6000); // 6-second max wait time
@@ -16,19 +52,22 @@ async function auditWebsite(url: string): Promise<string | null> {
     const endTime = performance.now();
     clearTimeout(timeoutId);
 
-    if (!response.ok) return 'ERROR';
+    if (!response.ok) return { issueDetected: 'ERROR', extractedEmail: null };
 
     const loadTime = endTime - startTime;
+    const rawHtml = await response.text();
+    const html = rawHtml.toLowerCase();
+    const extractedEmail = extractRealEmailFromHtml(rawHtml);
+
     // Lowered threshold to 1.5 seconds to aggressively catch unoptimized websites
-    if (loadTime > 1500) return 'SLOW_LOAD';
+    if (loadTime > 1500) return { issueDetected: 'SLOW_LOAD', extractedEmail };
 
-    const html = await response.text().then(t => t.toLowerCase());
     const hasViewport = html.includes('name="viewport"') || html.includes("name='viewport'") || (html.includes('viewport') && html.includes('width=device-width'));
-    if (!hasViewport) return 'NOT_MOBILE_FRIENDLY';
+    if (!hasViewport) return { issueDetected: 'NOT_MOBILE_FRIENDLY', extractedEmail };
 
-    return null; 
+    return { issueDetected: null, extractedEmail }; 
   } catch {
-    return 'ERROR';
+    return { issueDetected: 'ERROR', extractedEmail: null };
   }
 }
 
@@ -56,7 +95,8 @@ async function runOSMQuery(city: string, amenity: string) {
 
       let websiteUrl = item.extratags?.website || item.extratags?.['contact:website'] || null;
       const phoneNum = item.extratags?.phone || item.extratags?.['contact:phone'] || item.extratags?.['contact:mobile'] || null;
-      const emailAddr = item.extratags?.email || item.extratags?.['contact:email'] || null;
+      const rawOsmEmail = item.extratags?.email || item.extratags?.['contact:email'] || null;
+      let emailAddr = rawOsmEmail ? String(rawOsmEmail).split(/[;,]/)[0].trim() : null;
 
       const exists = await prisma.lead.findFirst({ where: { title: businessName } });
       if (exists) continue;
@@ -68,7 +108,11 @@ async function runOSMQuery(city: string, amenity: string) {
         issueDetected = 'NO_WEBSITE';
       } else {
         if (!websiteUrl.startsWith('http')) websiteUrl = 'http://' + websiteUrl;
-        issueDetected = await auditWebsite(websiteUrl);
+        const audit = await auditWebsite(websiteUrl);
+        issueDetected = audit.issueDetected;
+        if (!emailAddr && audit.extractedEmail) {
+          emailAddr = audit.extractedEmail;
+        }
       }
 
       if (issueDetected) {
@@ -172,12 +216,15 @@ export async function scrapeGoogleMapsDrip() {
       
       const websiteUrl = detailsData.result?.website;
 
-      let issueDetected = null;
+      let issueDetected: string | null = null;
+      let emailAddr: string | null = null;
 
       if (!websiteUrl) {
         issueDetected = 'NO_WEBSITE';
       } else {
-        issueDetected = await auditWebsite(websiteUrl);
+        const audit = await auditWebsite(websiteUrl);
+        issueDetected = audit.issueDetected;
+        emailAddr = audit.extractedEmail;
       }
 
       if (issueDetected) {
@@ -189,6 +236,7 @@ export async function scrapeGoogleMapsDrip() {
             niche: randomNiche,
             url: websiteUrl || '',
             issueDetected: issueDetected,
+            email: emailAddr,
             leadType: 'LOCAL',
             status: 'SAVED'
           }
