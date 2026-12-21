@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo, useDeferredValue } from "react";
 import { Loader2, Save, Globe2, Search, Filter, ArrowUpDown, X, Zap, Target, CheckCircle2, XCircle, AlertTriangle, Activity, Trash2, Mail, Phone, Smartphone, Gauge, Archive, MapPin, ExternalLink, Layers, Sparkles, Copy, Check, RotateCw, SlidersHorizontal, ShieldCheck, Clock, Ban, ChevronDown, ChevronUp } from "lucide-react";
 import { formatBudget, formatCount, formatPlatformName, formatTimeLeft } from "@/lib/format";
+import BidTrackerPill from "@/components/BidTrackerPill";
 import {
   NICHE_CATEGORIES,
   DEFAULT_FIRST_WIN_CONFIG,
@@ -38,6 +39,36 @@ export default function Discovery() {
   const [firstWinConfig, setFirstWinConfig] = useState<FirstWinConfig>(DEFAULT_FIRST_WIN_CONFIG);
   const [selectedNiches, setSelectedNiches] = useState<string[]>([]);
   const [showNicheChips, setShowNicheChips] = useState(true);
+  const [reverseRisk, setReverseRisk] = useState(false);
+  const [freeBids, setFreeBids] = useState<number | null>(null);
+  const [bidUpdating, setBidUpdating] = useState(false);
+
+  const loadBidTracker = () => {
+    fetch("/api/bid-tracker", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && typeof data.freeBidsRemaining === "number") {
+          setFreeBids(data.freeBidsRemaining);
+        }
+      })
+      .catch(() => {});
+  };
+
+  const adjustBids = async (delta: number) => {
+    setBidUpdating(true);
+    try {
+      const res = await fetch("/api/bid-tracker", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ delta }),
+      });
+      const data = await res.json();
+      if (typeof data.freeBidsRemaining === "number") {
+        setFreeBids(data.freeBidsRemaining);
+      }
+    } catch {}
+    setBidUpdating(false);
+  };
 
   const activateFresherMode = () => {
     setActiveTab("FRESHER");
@@ -47,7 +78,7 @@ export default function Discovery() {
 
   const handleCopyQuickPitch = (job: any, fw: ReturnType<typeof evaluateFirstWin>, e: React.MouseEvent) => {
     e.stopPropagation();
-    const pitch = generateQuickPitch(job, fw);
+    const pitch = generateQuickPitch(job, fw, { reverseRisk });
     navigator.clipboard.writeText(pitch);
     setCopiedPitchId(job.id);
     setTimeout(() => setCopiedPitchId((prev) => (prev === job.id ? null : prev)), 2000);
@@ -118,7 +149,8 @@ export default function Discovery() {
   };
 
   useEffect(() => {
-    fetchJobs(); 
+    fetchJobs();
+    loadBidTracker();
     const interval = setInterval(fetchJobs, 15000); // Live real-time polling every 15s
     return () => clearInterval(interval);
   }, []);
@@ -398,8 +430,10 @@ export default function Discovery() {
           <h1 className="text-lg sm:text-2xl font-bold text-white tracking-tight">Leads &amp; Global Opportunities</h1>
         </div>
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
-          <button
-            onClick={triggerLeadScan}
+          <div className="flex items-center justify-between sm:justify-start gap-2">
+            <BidTrackerPill freeBids={freeBids} onAdjust={adjustBids} updating={bidUpdating} />
+            <button
+              onClick={triggerLeadScan}
             disabled={isScanning}
             className="premium-button w-full sm:w-auto py-2.5 sm:py-1.5 rounded-xl sm:rounded-lg text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer min-h-[44px] sm:min-h-0 whitespace-nowrap shrink-0"
             title="Scan 16+ global platforms and local maps for new leads"
@@ -416,6 +450,7 @@ export default function Discovery() {
               </>
             )}
           </button>
+          </div>
 
           <div className="flex items-center px-3.5 py-2.5 sm:py-1.5 gap-2 rounded-xl sm:rounded-lg bg-[#111216] border border-white/[0.1] focus-within:border-blue-500/50 transition-all w-full sm:w-72 min-h-[44px] sm:min-h-0">
             <Search size={14} className="text-neutral-400 shrink-0" />
@@ -895,6 +930,24 @@ export default function Discovery() {
                           {copiedPitchId === job.id ? <Check size={10} /> : <Copy size={10} />}
                           {copiedPitchId === job.id ? "Copied!" : "Copy Quick Pitch"}
                         </button>
+
+                        <label
+                          onClick={(e) => e.stopPropagation()}
+                          className={`text-[10px] font-medium px-2 py-0.5 rounded border inline-flex items-center gap-1 cursor-pointer select-none transition-colors ${
+                            reverseRisk
+                              ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                              : "bg-white/[0.03] text-neutral-400 border-white/[0.08] hover:text-neutral-200"
+                          }`}
+                          title="Append a zero-risk preview offer to the closing line"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={reverseRisk}
+                            onChange={(e) => setReverseRisk(e.target.checked)}
+                            className="accent-emerald-500 w-3 h-3 cursor-pointer"
+                          />
+                          <span>Reverse-Risk</span>
+                        </label>
                       </div>
                     )}
                   </div>

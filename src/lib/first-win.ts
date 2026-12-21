@@ -266,18 +266,52 @@ export function hasNoiseKeyword(job: any): boolean {
   return false;
 }
 
-export function generateQuickPitch(job: any, evaluation: FirstWinEvaluation): string {
+export const REVERSE_RISK_LINE =
+  'To keep this zero-risk for you, I can build or fix the first section as a quick preview before we lock in the full milestone.';
+
+export function buildMiniAuditSentence(job: any, extractedUrl?: string | null): string | null {
+  const site = job?.websiteUrl || extractedUrl;
+  const issue = job?.issueDetected;
+  if (!site || !issue) return null;
+
+  switch (issue) {
+    case 'NO_WEBSITE':
+      return `I checked ${site} and noticed you don't have a dedicated live website yet, which is costing you direct customer inquiries.`;
+    case 'SLOW_LOAD':
+      return `I ran a quick check on ${site} and noticed slow load times that are hurting mobile conversions.`;
+    case 'NOT_MOBILE_FRIENDLY':
+      return `I inspected ${site} on mobile and spotted layout/viewport issues that make it hard for phone visitors to navigate.`;
+    case 'ERROR':
+      return `I checked ${site} and noticed it is currently returning an error/downtime issue for visitors.`;
+    default:
+      return null;
+  }
+}
+
+export function generateQuickPitch(
+  job: any,
+  evaluation: FirstWinEvaluation,
+  options?: { reverseRisk?: boolean }
+): string {
   const stackLabel =
     evaluation.detectedStack.length > 0
       ? evaluation.detectedStack.join(', ')
       : 'React, Tailwind CSS, and modern web tooling';
-  const siteNote = evaluation.extractedUrl
+
+  const miniAudit = buildMiniAuditSentence(job, evaluation.extractedUrl);
+  const siteNote = miniAudit
+    ? ` ${miniAudit}`
+    : evaluation.extractedUrl
     ? ` I already checked your site (${evaluation.extractedUrl}) and spotted quick fixes I can start on right away.`
     : '';
+
+  const closingLine = options?.reverseRisk
+    ? REVERSE_RISK_LINE
+    : `Happy to share a quick plan or start immediately—let's connect!`;
 
   return (
     `Hi, I read your project "${job?.title || 'web task'}" and can complete this cleanly using ${stackLabel} within a few hours.${siteNote} ` +
     `I focus on fast, responsive, bug-free delivery with clear milestone updates so you can verify everything live before wrap-up. ` +
-    `Happy to share a quick plan or start immediately—let's connect!`
+    closingLine
   );
 }

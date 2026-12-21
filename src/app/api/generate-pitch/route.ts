@@ -1,15 +1,16 @@
 export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server';
+import { buildMiniAuditSentence, REVERSE_RISK_LINE } from '@/lib/first-win';
 
 export async function POST(req: Request) {
   try {
     const job = await req.json();
-    const { title, platform, leadType, district, issueDetected } = job;
+    const { title, platform, leadType, district, issueDetected, websiteUrl, reverseRisk } = job;
     
-    let auditContext = "";
+    let auditContext = buildMiniAuditSentence(job) || "";
     
-    if (leadType === "LOCAL") {
+    if (!auditContext && leadType === "LOCAL") {
       if (issueDetected === 'NOT_MOBILE_FRIENDLY') {
         auditContext = `The website is not mobile-friendly and lacks responsive viewport scaling, which costs them mobile visitors.`;
       } else if (issueDetected === 'SLOW_LOAD') {
@@ -25,7 +26,8 @@ export async function POST(req: Request) {
 Your goal is to write a short, punchy, and aggressive cold email to a potential client.
 You must be highly specific, professional, and convincing.
 Do NOT use generic placeholders like [Your Name]. Just write the body of the email.
-${auditContext ? `Crucially mention this technical issue: ${auditContext}` : ""}`;
+${auditContext ? `Crucially open with or reference this specific audit finding: ${auditContext}` : ""}
+${reverseRisk ? `End with a zero-risk offer: ${REVERSE_RISK_LINE}` : ""}`;
 
     const userPrompt = leadType === "LOCAL" 
       ? `Write a cold email to the owner of "${title}", a local business in ${district || 'your area'}. ${auditContext ? `Issue: ${auditContext}` : "Offer to rebuild their website so it converts traffic into paying customers."}`
@@ -83,9 +85,27 @@ ${auditContext ? `Crucially mention this technical issue: ${auditContext}` : ""}
           solution = "build a modern, search-optimized landing page so you capture all local search traffic";
         }
 
-        pitch = `Hi ${title} Team,\n\nI reviewed your business presence in ${district || 'your area'} and noticed ${specificIssue}.\n\nWhen local clients search for your services, this causes a major drop-off in inquiries. As a specialized web developer, I would love to help you ${solution} to immediately boost your client conversions.\n\nWould you be open to a quick 5-minute chat this week to review a quick preview?\n\nBest regards,\nNavi`;
+        const miniAudit = buildMiniAuditSentence({ websiteUrl, issueDetected });
+        const opening = miniAudit
+          ? `Hi ${title} Team,\n\n${miniAudit}`
+          : `Hi ${title} Team,\n\nI reviewed your business presence in ${district || 'your area'} and noticed ${specificIssue}.`;
+
+        const closing = reverseRisk
+          ? REVERSE_RISK_LINE
+          : `Would you be open to a quick 5-minute chat this week to review a quick preview?`;
+
+        pitch = `${opening}\n\nWhen local clients search for your services, this causes a major drop-off in inquiries. As a specialized web developer, I would love to help you ${solution} to immediately boost your client conversions.\n\n${closing}\n\nBest regards,\nNavi`;
       } else {
-        pitch = `Hi there,\n\nI just reviewed your project listing for "${title}" on ${platform}. I specialize in modern full-stack web development (React, Next.js, Node.js, Tailwind CSS) and have built similar high-performance applications.\n\nI can start immediately and deliver a clean, production-ready solution within your timeline. Let me know if you would be open to a quick 5-minute call to discuss the project scope.\n\nBest regards,\nNavi`;
+        const miniAudit = buildMiniAuditSentence({ websiteUrl, issueDetected });
+        const opening = miniAudit
+          ? `Hi there,\n\nI just reviewed your project listing for "${title}" on ${platform}. ${miniAudit}`
+          : `Hi there,\n\nI just reviewed your project listing for "${title}" on ${platform}.`;
+
+        const closing = reverseRisk
+          ? REVERSE_RISK_LINE
+          : `Let me know if you would be open to a quick 5-minute call to discuss the project scope.`;
+
+        pitch = `${opening} I specialize in modern full-stack web development (React, Next.js, Node.js, Tailwind CSS) and have built similar high-performance applications.\n\nI can start immediately and deliver a clean, production-ready solution within your timeline. ${closing}\n\nBest regards,\nNavi`;
       }
     }
 

@@ -44,3 +44,10 @@ model Lead {
   @@index([status, createdAt])
   @@index([status, expiresAt])
 }
+
+model BidTracker {
+  id                String   @id @default("default")
+  freeBidsRemaining Int      @default(6)
+  lastRefillAt      DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}

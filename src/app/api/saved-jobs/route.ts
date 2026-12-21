@@ -3,6 +3,7 @@ export const revalidate = 0;
 
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { adjustBidTracker, getBidTracker } from '@/lib/bid-tracker';
 
 export async function GET() {
   try {
@@ -28,13 +29,29 @@ export async function POST() {
 export async function PATCH(req: Request) {
   try {
     const { id, status } = await req.json();
-    
+
+    const existing = await prisma.lead.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
+    }
+
     const updatedJob = await prisma.lead.update({
       where: { id },
       data: { status }
     });
-    
-    return NextResponse.json(updatedJob);
+
+    let bidTracker = null;
+    if (
+      existing.platform === 'FREELANCER' &&
+      existing.status !== 'PITCHED' &&
+      status === 'PITCHED'
+    ) {
+      bidTracker = await adjustBidTracker(-1);
+    } else {
+      bidTracker = await getBidTracker();
+    }
+
+    return NextResponse.json({ ...updatedJob, bidTracker });
   } catch (error) {
     console.error("Failed to update status", error);
     return NextResponse.json({ error: 'Failed to update job status' }, { status: 500 });

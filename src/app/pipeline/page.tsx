@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Sparkles, Loader2, Copy, Check, RotateCcw, Globe2, Trash2, Mail, Smartphone, Gauge, Archive, ArrowRight } from "lucide-react";
+import { Sparkles, Loader2, Copy, Check, RotateCcw, Globe2, Trash2, Mail, Smartphone, Gauge, Archive, ArrowRight, AlertTriangle } from "lucide-react";
 import { formatPlatformName } from "@/lib/format";
+import { evaluateFirstWin } from "@/lib/first-win";
+import BidTrackerPill from "@/components/BidTrackerPill";
 
 export default function Pipeline() {
   const [jobs, setJobs] = useState<any[]>([]);
@@ -12,25 +14,85 @@ export default function Pipeline() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<'QUEUED' | 'PITCHED' | 'WON'>('QUEUED');
+  const [freeBids, setFreeBids] = useState<number | null>(null);
+  const [bidUpdating, setBidUpdating] = useState(false);
+  const [bidWarning, setBidWarning] = useState<{ jobId: string; score: number } | null>(null);
+  const [reverseRisk, setReverseRisk] = useState(false);
+
+  const loadBidTracker = () => {
+    fetch("/api/bid-tracker", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && typeof data.freeBidsRemaining === "number") {
+          setFreeBids(data.freeBidsRemaining);
+        }
+      })
+      .catch(() => {});
+  };
+
+  const adjustBids = async (delta: number) => {
+    setBidUpdating(true);
+    try {
+      const res = await fetch("/api/bid-tracker", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ delta }),
+      });
+      const data = await res.json();
+      if (typeof data.freeBidsRemaining === "number") {
+        setFreeBids(data.freeBidsRemaining);
+      }
+    } catch {}
+    setBidUpdating(false);
+  };
+
+  const executeStatusMove = async (jobId: string, newStatus: string) => {
+    setBidWarning(null);
+    setJobs((prev) => prev.map((job) => (job.id === jobId ? { ...job, status: newStatus } : job)));
+    try {
+      const res = await fetch("/api/saved-jobs", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: jobId, status: newStatus }),
+      });
+      const data = await res.json();
+      if (data?.bidTracker && typeof data.bidTracker.freeBidsRemaining === "number") {
+        setFreeBids(data.bidTracker.freeBidsRemaining);
+      }
+    } catch (error) {
+      console.error("Failed to update status", error);
+    }
+  };
+
+  const attemptMoveToStatus = (jobId: string, newStatus: string) => {
+    const targetJob = jobs.find((j) => j.id === jobId);
+    if (
+      targetJob &&
+      targetJob.platform === "FREELANCER" &&
+      targetJob.status !== "PITCHED" &&
+      newStatus === "PITCHED" &&
+      freeBids !== null &&
+      freeBids <= 3
+    ) {
+      const score = evaluateFirstWin(targetJob).score;
+      if (score < 75) {
+        setBidWarning({ jobId, score });
+        return;
+      }
+    }
+    executeStatusMove(jobId, newStatus);
+  };
 
   const handleQuickMove = async (jobId: string, newStatus: string, e?: React.MouseEvent) => {
     if (e) {
       e.stopPropagation();
       e.preventDefault();
     }
-    setJobs((prev) => prev.map((job) => (job.id === jobId ? { ...job, status: newStatus } : job)));
-    try {
-      await fetch("/api/saved-jobs", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: jobId, status: newStatus }),
-      });
-    } catch (error) {
-      console.error("Failed to update status", error);
-    }
+    attemptMoveToStatus(jobId, newStatus);
   };
 
   useEffect(() => {
+    loadBidTracker();
     fetch("/api/saved-jobs", { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
@@ -125,7 +187,7 @@ export default function Pipeline() {
       const res = await fetch("/api/generate-pitch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(job),
+        body: JSON.stringify({ ...job, reverseRisk }),
       });
       const data = await res.json();
       if (data && data.pitch) {
@@ -155,18 +217,7 @@ export default function Pipeline() {
   const onDrop = async (e: React.DragEvent, newStatus: string) => {
     const jobId = e.dataTransfer.getData("jobId");
     if (!jobId) return;
-
-    setJobs((prev) => prev.map((job) => (job.id === jobId ? { ...job, status: newStatus } : job)));
-
-    try {
-      await fetch("/api/saved-jobs", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: jobId, status: newStatus }),
-      });
-    } catch (error) {
-      console.error("Failed to update status", error);
-    }
+    attemptMoveToStatus(jobId, newStatus);
   };
 
   const renderColumn = (title: string, statusKey: string, dotColor: string, emptyText: string) => {
@@ -307,17 +358,28 @@ export default function Pipeline() {
               </p>
               
               {!pitches[job.id] ? (
-                <button 
-                  onClick={(e) => handleGeneratePitch(job, e)}
-                  disabled={generatingFor === job.id}
-                  className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-gradient-to-r from-violet-600/15 to-blue-600/15 hover:from-violet-600/25 hover:to-blue-600/25 active:scale-[0.98] disabled:opacity-50 text-neutral-100 py-2.5 rounded-xl text-xs font-semibold transition-all border border-violet-500/30 shadow-sm cursor-pointer"
-                >
-                  {generatingFor === job.id ? (
-                    <><Loader2 size={14} className="animate-spin text-violet-400" /> Generating AI Pitch...</>
-                  ) : (
-                    <><Sparkles size={14} className="text-violet-400" /> Generate AI Pitch</>
-                  )}
-                </button>
+                <div className="space-y-1.5">
+                  <button 
+                    onClick={(e) => handleGeneratePitch(job, e)}
+                    disabled={generatingFor === job.id}
+                    className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-gradient-to-r from-violet-600/15 to-blue-600/15 hover:from-violet-600/25 hover:to-blue-600/25 active:scale-[0.98] disabled:opacity-50 text-neutral-100 py-2.5 rounded-xl text-xs font-semibold transition-all border border-violet-500/30 shadow-sm cursor-pointer"
+                  >
+                    {generatingFor === job.id ? (
+                      <><Loader2 size={14} className="animate-spin text-violet-400" /> Generating AI Pitch...</>
+                    ) : (
+                      <><Sparkles size={14} className="text-violet-400" /> Generate AI Pitch</>
+                    )}
+                  </button>
+                  <label className="flex items-center gap-1.5 text-[11px] text-neutral-400 hover:text-neutral-200 cursor-pointer select-none px-1">
+                    <input
+                      type="checkbox"
+                      checked={reverseRisk}
+                      onChange={(e) => setReverseRisk(e.target.checked)}
+                      className="accent-emerald-500 w-3 h-3 cursor-pointer"
+                    />
+                    <span>Reverse-Risk (offer 1st section preview)</span>
+                  </label>
+                </div>
               ) : (
                 <div className="space-y-2">
                   <div className="relative group/pitch">
@@ -356,6 +418,35 @@ export default function Pipeline() {
                       </a>
                     );
                   })()}
+                </div>
+              )}
+
+              {/* LOW-SCORE BID GUARD INLINE WARNING */}
+              {bidWarning?.jobId === job.id && (
+                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 space-y-2">
+                  <div className="flex items-start gap-1.5">
+                    <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
+                    <span>
+                      Low First-Win score (<strong>{bidWarning.score}/100</strong>) &amp; only{" "}
+                      <strong>{freeBids}/6</strong> free bids left. Spend 1 bid anyway?
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setBidWarning(null)}
+                      className="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-neutral-200 text-[11px] font-medium cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => executeStatusMove(job.id, "PITCHED")}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/35 text-amber-100 border border-amber-500/40 text-[11px] font-semibold cursor-pointer"
+                    >
+                      Spend Bid &amp; Move
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -399,7 +490,7 @@ export default function Pipeline() {
   return (
     <div className="max-w-[1400px] mx-auto min-h-[calc(100vh-100px)] flex flex-col space-y-4">
       {/* HEADER */}
-      <div className="flex justify-between items-center pb-3 border-b border-white/[0.08]">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-white/[0.08]">
         <div>
           <div className="flex items-center gap-2 text-xs text-neutral-500 mb-0.5 sm:mb-1">
             <span>Workspace</span>
@@ -409,6 +500,7 @@ export default function Pipeline() {
           <h1 className="text-lg sm:text-2xl font-bold text-white tracking-tight">CRM Pipeline</h1>
           <p className="text-neutral-400 text-xs">Manage deals and outreach through each conversion stage.</p>
         </div>
+        <BidTrackerPill freeBids={freeBids} onAdjust={adjustBids} updating={bidUpdating} />
       </div>
 
       {/* MOBILE CRM SNAPSHOT STRIP */}
