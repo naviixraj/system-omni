@@ -1,31 +1,33 @@
 import prisma from './prisma';
 
-const GLOBAL_FALLBACK_EXPIRY_DAYS = 14;
+const GLOBAL_FALLBACK_EXPIRY_DAYS = 7;
 const LOCAL_EXPIRY_DAYS = 30;
 const FREELANCER_PREFIX = 'https://www.freelancer.com/projects/';
 
-async function pruneGhostFreelancerLeads(now: Date): Promise<number> {
+async function pruneGhostFreelancerLeads(
+  now: Date,
+  batchLimit: number
+): Promise<{ removed: number; remainingUnverified: number }> {
   let removed = 0;
 
   try {
-    // Check SAVED Freelancer leads that either have no expiresAt yet (previously listed)
-    // or are past/near expiration, up to 200 per sync cycle in 4 parallel batches of 50.
+    const whereClause = {
+      status: 'SAVED',
+      platform: 'FREELANCER',
+      url: { startsWith: FREELANCER_PREFIX },
+      OR: [{ expiresAt: null }, { expiresAt: { lte: now } }],
+    };
+
     const candidates = await prisma.lead.findMany({
-      where: {
-        status: 'SAVED',
-        platform: 'FREELANCER',
-        url: { startsWith: FREELANCER_PREFIX },
-        OR: [
-          { expiresAt: null },
-          { expiresAt: { lte: now } },
-        ],
-      },
+      where: whereClause,
       select: { id: true, url: true },
       orderBy: { createdAt: 'asc' },
-      take: 200,
+      take: batchLimit,
     });
 
-    if (candidates.length === 0) return 0;
+    if (candidates.length === 0) {
+      return { removed: 0, remainingUnverified: 0 };
+    }
 
     const batches: typeof candidates[] = [];
     for (let i = 0; i < candidates.length; i += 50) {
@@ -52,7 +54,7 @@ async function pruneGhostFreelancerLeads(now: Date): Promise<number> {
         try {
           const res = await fetch(
             `https://www.freelancer.com/api/projects/0.1/projects/?${params.toString()}`,
-            { signal: AbortSignal.timeout(8000) }
+            { signal: AbortSignal.timeout(7000) }
           );
           if (!res.ok) return;
 
@@ -90,7 +92,6 @@ async function pruneGhostFreelancerLeads(now: Date): Promise<number> {
             }
           }
 
-          // Any seo_url not returned by Freelancer API is a deleted/non-existent ghost project
           for (const [seo, leadId] of seoToLeadId.entries()) {
             if (!seenSeo.has(seo)) {
               idsToDelete.push(leadId);
@@ -122,11 +123,13 @@ async function pruneGhostFreelancerLeads(now: Date): Promise<number> {
         }
       })
     );
+
+    const remainingUnverified = await prisma.lead.count({ where: whereClause });
+    return { removed, remainingUnverified };
   } catch (error) {
     console.warn('[CLEANUP] Ghost Freelancer cleanup failed:', error);
+    return { removed, remainingUnverified: 0 };
   }
-
-  return removed;
 }
 
 /**
@@ -134,15 +137,16 @@ async function pruneGhostFreelancerLeads(now: Date): Promise<number> {
  * and verifies previously listed Freelancer projects against the live API,
  * while preserving all leads moved to the CRM pipeline (`QUEUED`, `PITCHED`, `WON`).
  */
-export async function cleanupExpiredLeads(): Promise<number> {
+export async function cleanupExpiredLeads(batchLimit = 250): Promise<{
+  removed: number;
+  remainingUnverified: number;
+}> {
   const now = new Date();
   const nowMs = now.getTime();
   const globalCutoff = new Date(nowMs - GLOBAL_FALLBACK_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
   const localCutoff = new Date(nowMs - LOCAL_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
 
   try {
-    const ghostRemoved = await pruneGhostFreelancerLeads(now);
-
     const [expiredByDeadline, staleGlobalResult, staleLocalResult] = await Promise.all([
       prisma.lead.deleteMany({
         where: {
@@ -170,6 +174,11 @@ export async function cleanupExpiredLeads(): Promise<number> {
       }),
     ]);
 
+    const { removed: ghostRemoved, remainingUnverified } = await pruneGhostFreelancerLeads(
+      now,
+      batchLimit
+    );
+
     const totalRemoved =
       ghostRemoved +
       expiredByDeadline.count +
@@ -178,13 +187,13 @@ export async function cleanupExpiredLeads(): Promise<number> {
 
     if (totalRemoved > 0) {
       console.log(
-        `[CLEANUP] Removed ${totalRemoved} expired/ghost SAVED leads (ghosts: ${ghostRemoved}, deadline: ${expiredByDeadline.count}, staleGlobal: ${staleGlobalResult.count}, staleLocal: ${staleLocalResult.count}).`
+        `[CLEANUP] Removed ${totalRemoved} expired/ghost SAVED leads (ghosts: ${ghostRemoved}, deadline: ${expiredByDeadline.count}, staleGlobal: ${staleGlobalResult.count}, staleLocal: ${staleLocalResult.count}). Remaining unverified: ${remainingUnverified}`
       );
     }
 
-    return totalRemoved;
+    return { removed: totalRemoved, remainingUnverified };
   } catch (error) {
     console.error('[CLEANUP] Failed to remove expired leads:', error);
-    return 0;
+    return { removed: 0, remainingUnverified: 0 };
   }
 }

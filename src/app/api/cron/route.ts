@@ -50,7 +50,7 @@ async function executeCronCycle() {
     console.warn("Could not read post-scrape lead count", e);
   }
 
-  const expiredLeadsRemoved = await cleanupExpiredLeads();
+  const { removed: expiredLeadsRemoved } = await cleanupExpiredLeads(250);
 
   let finalCount = afterScrapeCount;
   try {
