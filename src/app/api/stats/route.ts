@@ -6,13 +6,22 @@ import prisma from '@/lib/prisma';
 
 export async function GET() {
   try {
+    const now = new Date();
+    const activeInboxWhere = {
+      status: 'SAVED',
+      OR: [
+        { expiresAt: null },
+        { expiresAt: { gt: now } },
+      ],
+    };
+
     const [discovered, queued, pitched, won, recentProjects] = await Promise.all([
-      prisma.lead.count({ where: { status: 'SAVED' } }),
+      prisma.lead.count({ where: activeInboxWhere }),
       prisma.lead.count({ where: { status: 'QUEUED' } }),
       prisma.lead.count({ where: { status: 'PITCHED' } }),
       prisma.lead.count({ where: { status: 'WON' } }),
       prisma.lead.findMany({
-        where: { status: 'SAVED' },
+        where: activeInboxWhere,
         orderBy: { createdAt: 'desc' },
         take: 6,
       }),

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo, useDeferredValue } from "react";
 import { Loader2, Save, Globe2, Search, Filter, ArrowUpDown, X, Zap, Target, CheckCircle2, XCircle, AlertTriangle, Activity, Trash2, Mail, Phone, Smartphone, Gauge, Archive, MapPin, ExternalLink, Layers, Sparkles, Copy, Check, RotateCw, SlidersHorizontal } from "lucide-react";
-import { formatBudget, formatCount, formatPlatformName } from "@/lib/format";
+import { formatBudget, formatCount, formatPlatformName, formatTimeLeft } from "@/lib/format";
 
 export default function Discovery() {
   const [jobs, setJobs] = useState<any[]>([]);
@@ -532,9 +532,15 @@ export default function Discovery() {
                           </span>
                         )}
 
-                        <span className="text-[11px] text-neutral-500 truncate max-w-[120px] sm:max-w-none">
+                        <span className="text-[11px] text-neutral-400 truncate max-w-[120px] sm:max-w-none">
                           {job.district || "Live Match"}
                         </span>
+
+                        {job.expiresAt && formatTimeLeft(job.expiresAt) && (
+                          <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                            {formatTimeLeft(job.expiresAt)}
+                          </span>
+                        )}
                       </div>
 
                       {/* Mobile-only budget pill at top-right */}

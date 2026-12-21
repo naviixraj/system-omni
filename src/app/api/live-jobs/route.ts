@@ -8,8 +8,15 @@ export async function GET() {
     // STRICT DEDUPLICATION: Only show leads that have NOT been moved to the Pipeline yet.
     // In our schema, new leads default to "SAVED". 
     // When added to pipeline, they become "QUEUED", "PITCHED", or "WON".
+    const now = new Date();
     const jobs = await prisma.lead.findMany({
-      where: { status: 'SAVED' }, // 'SAVED' is the prisma default status for brand new leads
+      where: {
+        status: 'SAVED', // 'SAVED' is the prisma default status for brand new leads
+        OR: [
+          { expiresAt: null },
+          { expiresAt: { gt: now } },
+        ],
+      },
       orderBy: { createdAt: 'desc' },
     });
     

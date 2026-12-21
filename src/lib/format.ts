@@ -40,3 +40,15 @@ export function formatBudget(budget?: string | null, fallback = 'Negotiable'): s
 export function formatCount(value: number | undefined | null): string {
   return (value ?? 0).toLocaleString();
 }
+
+export function formatTimeLeft(expiresAt?: string | Date | null): string | null {
+  if (!expiresAt) return null;
+  const target = new Date(expiresAt).getTime();
+  if (isNaN(target)) return null;
+  const diffMs = target - Date.now();
+  if (diffMs <= 0) return 'Expired';
+  const hours = Math.floor(diffMs / (1000 * 60 * 60));
+  if (hours < 24) return `Ends in ${Math.max(1, hours)}h`;
+  const days = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  return `Ends in ${days}d`;
+}

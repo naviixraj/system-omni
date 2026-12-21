@@ -20,6 +20,7 @@ model Lead {
   // Global Freelance/Social Specific
   budget          String?  // e.g., "$500 - $1000"
   postedAt        DateTime?
+  expiresAt       DateTime?
   
   // Local Business Specific (Google Maps)
   district        String?  // e.g., "Coimbatore"
@@ -32,4 +33,7 @@ model Lead {
   issueDetected   String?  // e.g., "NO_WEBSITE", "SLOW_LOAD", "NOT_MOBILE_FRIENDLY"
 
   createdAt       DateTime @default(now())
+
+  @@index([status, createdAt])
+  @@index([status, expiresAt])
 }
