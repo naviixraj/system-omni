@@ -1,4 +1,5 @@
 import prisma from './prisma';
+import { extractRealEmailFromHtml } from './scrapers/google-maps';
 
 const GLOBAL_FALLBACK_EXPIRY_DAYS = 7;
 const LOCAL_EXPIRY_DAYS = 30;
@@ -210,6 +211,48 @@ export async function cleanupExpiredLeads(batchLimit = 250): Promise<{
       now,
       batchLimit
     );
+
+    // Backfill real emails for existing LOCAL leads that have a live website URL
+    let emailsEnriched = 0;
+    try {
+      const localWithoutEmail = await prisma.lead.findMany({
+        where: {
+          leadType: 'LOCAL',
+          email: null,
+          url: { startsWith: 'http' },
+          NOT: { issueDetected: 'NO_WEBSITE' },
+        },
+        select: { id: true, url: true },
+        orderBy: { createdAt: 'desc' },
+        take: 25,
+      });
+
+      await Promise.allSettled(
+        localWithoutEmail.map(async (lead) => {
+          try {
+            const res = await fetch(lead.url, {
+              signal: AbortSignal.timeout(4500),
+              headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+            });
+            if (!res.ok) return;
+            const html = await res.text();
+            const realEmail = extractRealEmailFromHtml(html);
+            if (realEmail) {
+              await prisma.lead.update({
+                where: { id: lead.id },
+                data: { email: realEmail },
+              });
+              emailsEnriched++;
+            }
+          } catch {}
+        })
+      );
+      if (emailsEnriched > 0) {
+        console.log(`[CLEANUP] Enriched ${emailsEnriched} local leads with real website emails.`);
+      }
+    } catch (e) {
+      console.warn('[CLEANUP] Local email enrichment skipped:', e);
+    }
 
     const totalRemoved =
       ghostRemoved +

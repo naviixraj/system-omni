@@ -12,7 +12,7 @@ const JUNK_EMAIL_DOMAINS = [
   'googleapis.com',
 ];
 
-function extractRealEmailFromHtml(html: string): string | null {
+export function extractRealEmailFromHtml(html: string): string | null {
   // 1. Prefer explicit mailto: links first
   const mailtoMatches = html.match(/mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/gi) || [];
   for (const m of mailtoMatches) {
