@@ -15,7 +15,7 @@ async function pruneGhostFreelancerLeads(
       status: 'SAVED',
       platform: 'FREELANCER',
       url: { startsWith: FREELANCER_PREFIX },
-      OR: [{ expiresAt: null }, { expiresAt: { lte: now } }],
+      OR: [{ expiresAt: null }, { expiresAt: { lte: now } }, { bidCount: null }],
     };
 
     const candidates = await prisma.lead.findMany({
@@ -63,7 +63,17 @@ async function pruneGhostFreelancerLeads(
 
           const seenSeo = new Set<string>();
           const idsToDelete: string[] = [];
-          const updates: Array<{ id: string; postedAt: Date | null; expiresAt: Date }> = [];
+          const updates: Array<{
+            id: string;
+            postedAt: Date | null;
+            expiresAt: Date;
+            budgetType: string;
+            budgetMinUsd: number | null;
+            budgetMaxUsd: number | null;
+            bidCount: number | null;
+            paymentVerified: boolean;
+            description: string | null;
+          }> = [];
 
           for (const p of data.result.projects) {
             const seo = String(p.seo_url || '').replace(/\/+$/, '');
@@ -88,7 +98,20 @@ async function pruneGhostFreelancerLeads(
             if (isClosedOrExpired) {
               idsToDelete.push(leadId);
             } else {
-              updates.push({ id: leadId, postedAt, expiresAt });
+              const exchangeRate = typeof p.currency?.exchange_rate === 'number' ? p.currency.exchange_rate : 1;
+              const min = p.budget?.minimum;
+              const max = p.budget?.maximum;
+              updates.push({
+                id: leadId,
+                postedAt,
+                expiresAt,
+                budgetType: p.type === 'hourly' ? 'HOURLY' : 'FIXED',
+                budgetMinUsd: typeof min === 'number' ? Math.round(min * exchangeRate * 100) / 100 : null,
+                budgetMaxUsd: typeof max === 'number' ? Math.round(max * exchangeRate * 100) / 100 : null,
+                bidCount: typeof p.bid_stats?.bid_count === 'number' ? p.bid_stats.bid_count : null,
+                paymentVerified: Boolean(p.is_escrow_project),
+                description: typeof p.preview_description === 'string' ? p.preview_description : null,
+              });
             }
           }
 
@@ -113,6 +136,12 @@ async function pruneGhostFreelancerLeads(
                   data: {
                     ...(u.postedAt ? { postedAt: u.postedAt } : {}),
                     expiresAt: u.expiresAt,
+                    budgetType: u.budgetType,
+                    budgetMinUsd: u.budgetMinUsd,
+                    budgetMaxUsd: u.budgetMaxUsd,
+                    bidCount: u.bidCount,
+                    ...(u.paymentVerified ? { paymentVerified: true } : {}),
+                    ...(u.description ? { description: u.description } : {}),
                   },
                 })
               )

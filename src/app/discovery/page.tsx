@@ -1,8 +1,17 @@
 "use client";
 
 import { useEffect, useState, useMemo, useDeferredValue } from "react";
-import { Loader2, Save, Globe2, Search, Filter, ArrowUpDown, X, Zap, Target, CheckCircle2, XCircle, AlertTriangle, Activity, Trash2, Mail, Phone, Smartphone, Gauge, Archive, MapPin, ExternalLink, Layers, Sparkles, Copy, Check, RotateCw, SlidersHorizontal } from "lucide-react";
+import { Loader2, Save, Globe2, Search, Filter, ArrowUpDown, X, Zap, Target, CheckCircle2, XCircle, AlertTriangle, Activity, Trash2, Mail, Phone, Smartphone, Gauge, Archive, MapPin, ExternalLink, Layers, Sparkles, Copy, Check, RotateCw, SlidersHorizontal, ShieldCheck, Clock, Ban, ChevronDown, ChevronUp } from "lucide-react";
 import { formatBudget, formatCount, formatPlatformName, formatTimeLeft } from "@/lib/format";
+import {
+  NICHE_CATEGORIES,
+  DEFAULT_FIRST_WIN_CONFIG,
+  FirstWinConfig,
+  evaluateFirstWin,
+  matchesNicheKeywords,
+  hasNoiseKeyword,
+  inferBudgetUsd,
+} from "@/lib/first-win";
 
 export default function Discovery() {
   const [jobs, setJobs] = useState<any[]>([]);
@@ -22,6 +31,23 @@ export default function Discovery() {
 
   const [isScanning, setIsScanning] = useState(false);
   const [scanStatus, setScanStatus] = useState<{ type: 'success' | 'error' | 'partial'; message: string } | null>(null);
+
+  // First-Win / Fresher Mode State
+  const [firstWinConfig, setFirstWinConfig] = useState<FirstWinConfig>(DEFAULT_FIRST_WIN_CONFIG);
+  const [selectedNiches, setSelectedNiches] = useState<string[]>([]);
+  const [showNicheChips, setShowNicheChips] = useState(true);
+
+  const activateFresherMode = () => {
+    setActiveTab("FRESHER");
+    setSortOrder("NEWEST");
+    setFirstWinConfig(DEFAULT_FIRST_WIN_CONFIG);
+  };
+
+  const toggleNicheChip = (keyword: string) => {
+    setSelectedNiches((prev) =>
+      prev.includes(keyword) ? prev.filter((k) => k !== keyword) : [...prev, keyword]
+    );
+  };
 
   const fetchJobs = () => {
     fetch("/api/live-jobs")
@@ -167,12 +193,52 @@ export default function Discovery() {
 
   useEffect(() => {
     setVisibleCount(40);
-  }, [activeTab, selectedPlatform, issueFilter, sortOrder, deferredSearch]);
+  }, [activeTab, selectedPlatform, issueFilter, sortOrder, deferredSearch, firstWinConfig, selectedNiches]);
+
+  const matchesFirstWinFilters = (job: any, cfg: FirstWinConfig, niches: string[]) => {
+    if (job.leadType !== "GLOBAL") return false;
+    if (cfg.excludeNoise && hasNoiseKeyword(job)) return false;
+    if (!matchesNicheKeywords(job, niches)) return false;
+
+    const range = inferBudgetUsd(job);
+    if (cfg.requireFixedPrice && range && !range.isFixed) return false;
+    if (range) {
+      if (range.max < cfg.minBudgetUsd || range.min > cfg.maxBudgetUsd) return false;
+    }
+
+    if (cfg.maxBids < 999 && typeof job.bidCount === "number" && job.bidCount >= cfg.maxBids) {
+      return false;
+    }
+
+    if (cfg.postedWithinMinutes !== null) {
+      const postedTime = job.postedAt
+        ? new Date(job.postedAt).getTime()
+        : job.createdAt
+        ? new Date(job.createdAt).getTime()
+        : 0;
+      if (!postedTime || Date.now() - postedTime > cfg.postedWithinMinutes * 60 * 1000) {
+        return false;
+      }
+    }
+
+    if (cfg.requirePaymentVerified && !job.paymentVerified) return false;
+    return true;
+  };
+
+  const fresherCount = useMemo(() => {
+    return (Array.isArray(jobs) ? jobs : []).filter((job) =>
+      matchesFirstWinFilters(job, firstWinConfig, selectedNiches)
+    ).length;
+  }, [jobs, firstWinConfig, selectedNiches]);
 
   const filteredJobs = useMemo(() => {
     const q = deferredSearch.toLowerCase().trim();
     const list = (Array.isArray(jobs) ? jobs : []).filter((job) => {
-      if (activeTab !== "ALL" && job.leadType !== activeTab) return false;
+      if (activeTab === "FRESHER") {
+        if (!matchesFirstWinFilters(job, firstWinConfig, selectedNiches)) return false;
+      } else if (activeTab !== "ALL" && job.leadType !== activeTab) {
+        return false;
+      }
       if (selectedPlatform !== "ALL" && job.platform !== selectedPlatform) return false;
       if (issueFilter !== "ALL" && job.issueDetected !== issueFilter) return false;
       if (q) {
@@ -180,7 +246,8 @@ export default function Discovery() {
         const matchDistrict = job.district?.toLowerCase().includes(q);
         const matchPlatform = job.platform?.toLowerCase().includes(q);
         const matchIssue = job.issueDetected?.toLowerCase().includes(q);
-        if (!matchTitle && !matchDistrict && !matchPlatform && !matchIssue) return false;
+        const matchDesc = job.description?.toLowerCase().includes(q);
+        if (!matchTitle && !matchDistrict && !matchPlatform && !matchIssue && !matchDesc) return false;
       }
       return true;
     });
@@ -198,7 +265,7 @@ export default function Discovery() {
       if (sortOrder === "BUDGET_ASC") return parseBudget(a.budget || a.issueDetected) - parseBudget(b.budget || b.issueDetected);
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
-  }, [jobs, activeTab, selectedPlatform, issueFilter, sortOrder, deferredSearch]);
+  }, [jobs, activeTab, selectedPlatform, issueFilter, sortOrder, deferredSearch, firstWinConfig, selectedNiches]);
 
   const resolveLeadContact = (job: any) => {
     let email = job.email || null;
@@ -400,19 +467,29 @@ export default function Discovery() {
             {[
               { id: "ALL", label: "All Leads", count: jobs.length },
               { id: "GLOBAL", label: "Freelance", count: jobs.filter(j => j.leadType === "GLOBAL").length },
-              { id: "LOCAL", label: "Local", count: jobs.filter(j => j.leadType === "LOCAL").length }
+              { id: "LOCAL", label: "Local", count: jobs.filter(j => j.leadType === "LOCAL").length },
+              { id: "FRESHER", label: "Fresher", count: fresherCount, highlight: true }
             ].map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => tab.id === "FRESHER" ? activateFresherMode() : setActiveTab(tab.id)}
                 className={`px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg sm:rounded-md text-xs font-semibold sm:font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 shrink-0 min-h-[38px] sm:min-h-0 cursor-pointer ${
                   activeTab === tab.id 
-                    ? "bg-white/[0.12] text-white border border-white/[0.15] shadow-sm" 
+                    ? tab.highlight
+                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm"
+                      : "bg-white/[0.12] text-white border border-white/[0.15] shadow-sm" 
                     : "text-neutral-400 hover:text-neutral-200 border border-transparent"
                 }`}
               >
+                {tab.highlight && <Zap size={12} className={activeTab === tab.id ? "text-emerald-300" : "text-emerald-400"} />}
                 <span>{tab.label}</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono tabular-nums ${activeTab === tab.id ? "bg-white/[0.15] text-neutral-100" : "bg-white/[0.04] text-neutral-400"}`}>
+                <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono tabular-nums ${
+                  activeTab === tab.id
+                    ? tab.highlight
+                      ? "bg-emerald-500/25 text-emerald-200"
+                      : "bg-white/[0.15] text-neutral-100"
+                    : "bg-white/[0.04] text-neutral-400"
+                }`}>
                   {formatCount(tab.count)}
                 </span>
               </button>
@@ -486,6 +563,188 @@ export default function Discovery() {
         </div>
       </div>
 
+      {/* FRESHER / FIRST-WIN SMART FILTERS & NICHE CHIPS */}
+      {activeTab === "FRESHER" && (
+        <section aria-label="First-Win Fresher Filters" className="premium-panel p-3.5 sm:p-4 rounded-xl space-y-3 border-emerald-500/20">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="w-6 h-6 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                <Zap size={13} />
+              </span>
+              <div>
+                <h2 className="text-xs font-semibold text-white">First-Win Mode (Low-Competition Quick Tasks)</h2>
+                <p className="text-[11px] text-neutral-400">Zero-review friendly fixed-price tasks solvable in 2–5 hours</p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={activateFresherMode}
+                className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition-colors cursor-pointer"
+              >
+                Reset First-Win Preset
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowNicheChips((v) => !v)}
+                className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-white/[0.05] hover:bg-white/[0.1] text-neutral-300 border border-white/[0.1] flex items-center gap-1 cursor-pointer"
+              >
+                <span>Niche Tags</span>
+                {showNicheChips ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+              </button>
+            </div>
+          </div>
+
+          {/* SMART FILTER CONTROLS */}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {/* Budget Range */}
+            <div className="flex items-center gap-1.5 text-[11px] bg-white/[0.03] px-2.5 py-1.5 rounded-lg border border-white/[0.08] text-neutral-300">
+              <span className="text-neutral-400">USD $</span>
+              <input
+                type="number"
+                min={0}
+                value={firstWinConfig.minBudgetUsd}
+                onChange={(e) =>
+                  setFirstWinConfig((c) => ({ ...c, minBudgetUsd: Math.max(0, Number(e.target.value) || 0) }))
+                }
+                aria-label="Minimum budget USD"
+                className="w-12 bg-transparent text-white font-mono outline-none border-b border-white/15 focus:border-emerald-400 text-center"
+              />
+              <span className="text-neutral-500">–</span>
+              <input
+                type="number"
+                min={0}
+                value={firstWinConfig.maxBudgetUsd}
+                onChange={(e) =>
+                  setFirstWinConfig((c) => ({ ...c, maxBudgetUsd: Math.max(0, Number(e.target.value) || 0) }))
+                }
+                aria-label="Maximum budget USD"
+                className="w-12 bg-transparent text-white font-mono outline-none border-b border-white/15 focus:border-emerald-400 text-center"
+              />
+            </div>
+
+            {/* Max Proposals */}
+            <div className="flex items-center gap-1.5 text-[11px] bg-white/[0.03] px-2.5 py-1.5 rounded-lg border border-white/[0.08] text-neutral-300">
+              <span className="text-neutral-400">Bids:</span>
+              <select
+                value={firstWinConfig.maxBids}
+                onChange={(e) => setFirstWinConfig((c) => ({ ...c, maxBids: Number(e.target.value) }))}
+                className="bg-transparent text-white font-medium outline-none cursor-pointer"
+              >
+                <option value={5} className="bg-[#121212]">Under 5</option>
+                <option value={10} className="bg-[#121212]">Under 10</option>
+                <option value={20} className="bg-[#121212]">Under 20</option>
+                <option value={999} className="bg-[#121212]">Any Bids</option>
+              </select>
+            </div>
+
+            {/* Posted Time */}
+            <div className="flex items-center gap-1.5 text-[11px] bg-white/[0.03] px-2.5 py-1.5 rounded-lg border border-white/[0.08] text-neutral-300">
+              <Clock size={12} className="text-neutral-400" />
+              <select
+                value={firstWinConfig.postedWithinMinutes ?? 'ANY'}
+                onChange={(e) =>
+                  setFirstWinConfig((c) => ({
+                    ...c,
+                    postedWithinMinutes: e.target.value === 'ANY' ? null : Number(e.target.value),
+                  }))
+                }
+                className="bg-transparent text-white font-medium outline-none cursor-pointer"
+              >
+                <option value={30} className="bg-[#121212]">Last 30m</option>
+                <option value={120} className="bg-[#121212]">Last 2h</option>
+                <option value={1440} className="bg-[#121212]">Last 24h</option>
+                <option value="ANY" className="bg-[#121212]">Any Time</option>
+              </select>
+            </div>
+
+            {/* Toggle Chips */}
+            <button
+              type="button"
+              onClick={() => setFirstWinConfig((c) => ({ ...c, requireFixedPrice: !c.requireFixedPrice }))}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                firstWinConfig.requireFixedPrice
+                  ? "bg-blue-500/20 border-blue-500/40 text-blue-200"
+                  : "bg-white/[0.03] border-white/[0.08] text-neutral-400"
+              }`}
+            >
+              Fixed Price
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFirstWinConfig((c) => ({ ...c, requirePaymentVerified: !c.requirePaymentVerified }))}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border flex items-center gap-1 transition-colors cursor-pointer ${
+                firstWinConfig.requirePaymentVerified
+                  ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-200"
+                  : "bg-white/[0.03] border-white/[0.08] text-neutral-400"
+              }`}
+            >
+              <ShieldCheck size={12} /> Payment Verified
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFirstWinConfig((c) => ({ ...c, excludeNoise: !c.excludeNoise }))}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border flex items-center gap-1 transition-colors cursor-pointer ${
+                firstWinConfig.excludeNoise
+                  ? "bg-amber-500/20 border-amber-500/40 text-amber-200"
+                  : "bg-white/[0.03] border-white/[0.08] text-neutral-400"
+              }`}
+              title="Exclude broad high-competition keywords like 'Web Development', 'Full Stack', 'No experience required'"
+            >
+              <Ban size={12} /> Exclude Broad Noise
+            </button>
+          </div>
+
+          {/* 4 NICHE KEYWORD CATEGORIES */}
+          {showNicheChips && (
+            <div className="pt-2 border-t border-white/[0.06] grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {NICHE_CATEGORIES.map((cat) => (
+                <div key={cat.id} className="space-y-1.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
+                    {cat.label}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {cat.keywords.map((kw) => {
+                      const active = selectedNiches.includes(kw);
+                      return (
+                        <button
+                          key={kw}
+                          type="button"
+                          onClick={() => toggleNicheChip(kw)}
+                          className={`px-2 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer ${
+                            active
+                              ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-200"
+                              : "bg-white/[0.03] border-white/[0.08] text-neutral-300 hover:bg-white/[0.07]"
+                          }`}
+                        >
+                          {kw}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {selectedNiches.length > 0 && (
+            <div className="flex items-center justify-between pt-1 text-[11px] text-neutral-400">
+              <span>Filtering by {selectedNiches.length} niche tag(s)</span>
+              <button
+                type="button"
+                onClick={() => setSelectedNiches([])}
+                className="text-blue-400 hover:text-blue-300 underline cursor-pointer"
+              >
+                Clear Niche Tags
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* FEED CONTENT */}
       {loading ? (
         <div className="flex justify-center items-center h-64">
@@ -494,14 +753,34 @@ export default function Discovery() {
       ) : (
         <div className="space-y-4">
           {filteredJobs.length === 0 && (
-            <div className="premium-panel h-48 flex items-center justify-center text-gray-500 text-sm border-dashed">
-              No leads match your exact filters. Try changing them!
+            <div className="premium-panel p-8 flex flex-col items-center justify-center text-center text-neutral-400 text-xs border-dashed gap-3">
+              <p>
+                {activeTab === "FRESHER"
+                  ? "No projects match your strict First-Win filters right now."
+                  : "No leads match your exact filters. Try changing them!"}
+              </p>
+              {activeTab === "FRESHER" && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFirstWinConfig((c) => ({
+                      ...c,
+                      postedWithinMinutes: 1440,
+                      requirePaymentVerified: false,
+                    }))
+                  }
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition-colors cursor-pointer"
+                >
+                  Widen to Last 24h &amp; Include Unverified
+                </button>
+              )}
             </div>
           )}
 
           <div className="premium-panel divide-y divide-white/[0.06] overflow-hidden">
             {filteredJobs.slice(0, visibleCount).map((job: any) => {
               const { email, phone, callUrl } = resolveLeadContact(job);
+              const fw = job.leadType === "GLOBAL" ? evaluateFirstWin(job, firstWinConfig) : null;
               return (
                 <div 
                   key={job.id} 
@@ -552,6 +831,46 @@ export default function Discovery() {
                     <h3 className="text-sm font-medium text-neutral-100 group-hover:text-white transition-colors line-clamp-2 sm:truncate">
                       {job.title}
                     </h3>
+
+                    {fw && (activeTab === "FRESHER" || fw.score > 0) && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded border ${
+                            fw.score >= 3
+                              ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                              : fw.score === 2
+                              ? "bg-blue-500/15 text-blue-300 border-blue-500/30"
+                              : "bg-white/[0.05] text-neutral-300 border-white/[0.1]"
+                          }`}
+                        >
+                          {fw.score}/4 Match
+                        </span>
+                        {[
+                          { ok: fw.checks.recent, label: `< ${firstWinConfig.postedWithinMinutes ?? 30}m` },
+                          {
+                            ok: fw.checks.lowBids,
+                            label: typeof job.bidCount === "number" ? `${job.bidCount} bids` : `< ${firstWinConfig.maxBids} bids`,
+                          },
+                          { ok: fw.checks.paymentVerified, label: "Verified" },
+                          {
+                            ok: fw.checks.fixedBudget,
+                            label: `Fixed $${firstWinConfig.minBudgetUsd}–$${firstWinConfig.maxBudgetUsd}`,
+                          },
+                        ].map((item) => (
+                          <span
+                            key={item.label}
+                            className={`text-[10px] px-1.5 py-0.5 rounded border flex items-center gap-1 ${
+                              item.ok
+                                ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/20"
+                                : "bg-white/[0.02] text-neutral-500 border-white/[0.06]"
+                            }`}
+                          >
+                            {item.ok ? <CheckCircle2 size={10} /> : <XCircle size={10} />}
+                            {item.label}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   
                   <div className="flex items-center justify-between sm:justify-end gap-2.5 w-full sm:w-auto pt-2 sm:pt-0 border-t border-white/[0.04] sm:border-none">

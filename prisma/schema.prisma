@@ -19,6 +19,12 @@ model Lead {
   
   // Global Freelance/Social Specific
   budget          String?  // e.g., "$500 - $1000"
+  budgetType      String?  // FIXED or HOURLY
+  budgetMinUsd    Float?
+  budgetMaxUsd    Float?
+  bidCount        Int?
+  paymentVerified Boolean  @default(false)
+  description     String?
   postedAt        DateTime?
   expiresAt       DateTime?
   

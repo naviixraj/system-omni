@@ -3,55 +3,88 @@ import prisma from '../prisma';
 export async function scrapeMarketplaces() {
   console.log("[CRON] Initiating Marketplaces Scraper (Upwork, Freelancer, Fiverr, Guru, PeoplePerHour)...");
   
-  // 1. Live Freelancer.com API
+  // 1. Live Freelancer.com API (General Web + Quick-Win / Fresher Tasks)
   try {
-    const response = await fetch('https://www.freelancer.com/api/projects/0.1/projects/active/?query=website&compact=true&limit=30');
-    const data = await response.json();
-    
-    if (data.status === 'success' && data.result?.projects) {
-      const nowMs = Date.now();
-      for (const p of data.result.projects) {
-        if (p.deleted || p.status !== 'active' || (p.frontend_project_status && p.frontend_project_status !== 'open')) {
-          continue;
-        }
-        const postedAt = p.time_submitted ? new Date(p.time_submitted * 1000) : null;
-        const bidDays = typeof p.bidperiod === 'number' && p.bidperiod > 0 ? p.bidperiod : 7;
-        const expiresAt = postedAt ? new Date(postedAt.getTime() + bidDays * 24 * 60 * 60 * 1000) : null;
-        if (expiresAt && expiresAt.getTime() <= nowMs) continue;
+    const freelancerQueries = [
+      'https://www.freelancer.com/api/projects/0.1/projects/active/?query=website&compact=true&limit=30',
+      'https://www.freelancer.com/api/projects/0.1/projects/active/?query=tailwind%20OR%20css%20OR%20responsive%20OR%20vercel%20OR%20firebase%20OR%20figma%20OR%20pagespeed&compact=true&limit=25',
+    ];
 
-        const url = `https://www.freelancer.com/projects/${p.seo_url}`;
-        const exists = await prisma.lead.findFirst({ where: { url } });
-        if (!exists) {
-          const sign = p.currency?.sign || '$';
-          const min = p.budget?.minimum;
-          const max = p.budget?.maximum;
-          const budget =
-            min != null && max != null
-              ? `${sign}${min} - ${sign}${max}`
-              : min != null
-              ? `${sign}${min}+`
-              : 'Negotiable';
+    const responses = await Promise.allSettled(
+      freelancerQueries.map((endpoint) => fetch(endpoint).then((r) => r.json()))
+    );
 
-          await prisma.lead.create({
-            data: {
-              title: p.title,
-              platform: 'FREELANCER',
-              budget,
-              url,
-              leadType: 'GLOBAL',
-              ...(postedAt ? { postedAt } : {}),
-              ...(expiresAt ? { expiresAt } : {}),
-            }
-          });
-        } else if (!exists.expiresAt && expiresAt) {
-          await prisma.lead.update({
-            where: { id: exists.id },
-            data: {
-              ...(postedAt && !exists.postedAt ? { postedAt } : {}),
-              expiresAt,
-            },
-          });
+    const projectsMap = new Map<number, any>();
+    for (const res of responses) {
+      if (res.status === 'fulfilled' && res.value?.status === 'success' && Array.isArray(res.value?.result?.projects)) {
+        for (const p of res.value.result.projects) {
+          if (p?.id) projectsMap.set(p.id, p);
         }
+      }
+    }
+
+    const nowMs = Date.now();
+    for (const p of projectsMap.values()) {
+      if (p.deleted || p.status !== 'active' || (p.frontend_project_status && p.frontend_project_status !== 'open')) {
+        continue;
+      }
+      const postedAt = p.time_submitted ? new Date(p.time_submitted * 1000) : null;
+      const bidDays = typeof p.bidperiod === 'number' && p.bidperiod > 0 ? p.bidperiod : 7;
+      const expiresAt = postedAt ? new Date(postedAt.getTime() + bidDays * 24 * 60 * 60 * 1000) : null;
+      if (expiresAt && expiresAt.getTime() <= nowMs) continue;
+
+      const sign = p.currency?.sign || '$';
+      const exchangeRate = typeof p.currency?.exchange_rate === 'number' ? p.currency.exchange_rate : 1;
+      const min = p.budget?.minimum;
+      const max = p.budget?.maximum;
+      const budgetType = p.type === 'hourly' ? 'HOURLY' : 'FIXED';
+      const budgetMinUsd = typeof min === 'number' ? Math.round(min * exchangeRate * 100) / 100 : null;
+      const budgetMaxUsd = typeof max === 'number' ? Math.round(max * exchangeRate * 100) / 100 : null;
+      const bidCount = typeof p.bid_stats?.bid_count === 'number' ? p.bid_stats.bid_count : null;
+      const paymentVerified = Boolean(p.is_escrow_project);
+      const description = typeof p.preview_description === 'string' ? p.preview_description : null;
+
+      const url = `https://www.freelancer.com/projects/${p.seo_url}`;
+      const exists = await prisma.lead.findFirst({ where: { url } });
+      if (!exists) {
+        const budget =
+          min != null && max != null
+            ? `${sign}${min} - ${sign}${max}`
+            : min != null
+            ? `${sign}${min}+`
+            : 'Negotiable';
+
+        await prisma.lead.create({
+          data: {
+            title: p.title,
+            platform: 'FREELANCER',
+            budget,
+            budgetType,
+            budgetMinUsd,
+            budgetMaxUsd,
+            bidCount,
+            paymentVerified,
+            description,
+            url,
+            leadType: 'GLOBAL',
+            ...(postedAt ? { postedAt } : {}),
+            ...(expiresAt ? { expiresAt } : {}),
+          }
+        });
+      } else {
+        await prisma.lead.update({
+          where: { id: exists.id },
+          data: {
+            ...(postedAt && !exists.postedAt ? { postedAt } : {}),
+            ...(expiresAt && !exists.expiresAt ? { expiresAt } : {}),
+            budgetType,
+            budgetMinUsd,
+            budgetMaxUsd,
+            bidCount,
+            ...(paymentVerified ? { paymentVerified: true } : {}),
+            ...(description && !exists.description ? { description } : {}),
+          },
+        });
       }
     }
   } catch (error) {
