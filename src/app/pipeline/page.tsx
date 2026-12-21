@@ -437,7 +437,7 @@ export default function Pipeline() {
               )}
 
               {/* LOW-SCORE BID GUARD INLINE WARNING */}
-              {bidWarning?.jobId === job.id && (
+              {bidWarning && bidWarning.jobId === job.id && (
                 <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 space-y-2">
                   <div className="flex items-start gap-1.5">
                     <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
