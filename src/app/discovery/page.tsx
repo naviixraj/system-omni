@@ -11,6 +11,7 @@ import {
   matchesNicheKeywords,
   hasNoiseKeyword,
   inferBudgetUsd,
+  generateQuickPitch,
 } from "@/lib/first-win";
 
 export default function Discovery() {
@@ -27,6 +28,7 @@ export default function Discovery() {
   const [visibleCount, setVisibleCount] = useState(40);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [copiedPrice, setCopiedPrice] = useState(false);
+  const [copiedPitchId, setCopiedPitchId] = useState<string | null>(null);
   const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
 
   const [isScanning, setIsScanning] = useState(false);
@@ -39,8 +41,16 @@ export default function Discovery() {
 
   const activateFresherMode = () => {
     setActiveTab("FRESHER");
-    setSortOrder("NEWEST");
+    setSortOrder("SCORE");
     setFirstWinConfig(DEFAULT_FIRST_WIN_CONFIG);
+  };
+
+  const handleCopyQuickPitch = (job: any, fw: ReturnType<typeof evaluateFirstWin>, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const pitch = generateQuickPitch(job, fw);
+    navigator.clipboard.writeText(pitch);
+    setCopiedPitchId(job.id);
+    setTimeout(() => setCopiedPitchId((prev) => (prev === job.id ? null : prev)), 2000);
   };
 
   const toggleNicheChip = (keyword: string) => {
@@ -253,7 +263,10 @@ export default function Discovery() {
     });
 
     return list.sort((a, b) => {
-      // 1. If user is specifically on LOCAL tab, prioritize bugged local websites first
+      if (activeTab === "FRESHER" && sortOrder === "SCORE") {
+        const scoreDiff = evaluateFirstWin(b).score - evaluateFirstWin(a).score;
+        if (scoreDiff !== 0) return scoreDiff;
+      }
       if (activeTab === "LOCAL") {
         const isBuggedA = (a.issueDetected && a.issueDetected !== 'NO_WEBSITE') ? 1 : 0;
         const isBuggedB = (b.issueDetected && b.issueDetected !== 'NO_WEBSITE') ? 1 : 0;
@@ -555,6 +568,7 @@ export default function Discovery() {
               value={sortOrder}
               onChange={(e) => setSortOrder(e.target.value)}
             >
+              <option value="SCORE" className="bg-[#121212]">First-Win Score</option>
               <option value="NEWEST" className="bg-[#121212]">Newest</option>
               <option value="BUDGET_DESC" className="bg-[#121212]">Budget: High</option>
               <option value="BUDGET_ASC" className="bg-[#121212]">Budget: Low</option>
@@ -780,7 +794,7 @@ export default function Discovery() {
           <div className="premium-panel divide-y divide-white/[0.06] overflow-hidden">
             {filteredJobs.slice(0, visibleCount).map((job: any) => {
               const { email, phone, callUrl } = resolveLeadContact(job);
-              const fw = job.leadType === "GLOBAL" ? evaluateFirstWin(job, firstWinConfig) : null;
+              const fw = job.leadType === "GLOBAL" ? evaluateFirstWin(job) : null;
               return (
                 <div 
                   key={job.id} 
@@ -835,40 +849,52 @@ export default function Discovery() {
                     {fw && (activeTab === "FRESHER" || fw.score > 0) && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded border ${
-                            fw.score >= 3
-                              ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                              : fw.score === 2
+                          className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
+                            fw.score >= 70
+                              ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                              : fw.score >= 40
                               ? "bg-blue-500/15 text-blue-300 border-blue-500/30"
-                              : "bg-white/[0.05] text-neutral-300 border-white/[0.1]"
+                              : "bg-white/[0.06] text-neutral-300 border-white/[0.12]"
                           }`}
                         >
-                          {fw.score}/4 Match
+                          {fw.score}/100
                         </span>
-                        {[
-                          { ok: fw.checks.recent, label: `< ${firstWinConfig.postedWithinMinutes ?? 30}m` },
-                          {
-                            ok: fw.checks.lowBids,
-                            label: typeof job.bidCount === "number" ? `${job.bidCount} bids` : `< ${firstWinConfig.maxBids} bids`,
-                          },
-                          { ok: fw.checks.paymentVerified, label: "Verified" },
-                          {
-                            ok: fw.checks.fixedBudget,
-                            label: `Fixed $${firstWinConfig.minBudgetUsd}–$${firstWinConfig.maxBudgetUsd}`,
-                          },
-                        ].map((item) => (
+
+                        {fw.reasons.map((reason) => (
                           <span
-                            key={item.label}
-                            className={`text-[10px] px-1.5 py-0.5 rounded border flex items-center gap-1 ${
-                              item.ok
-                                ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/20"
-                                : "bg-white/[0.02] text-neutral-500 border-white/[0.06]"
-                            }`}
+                            key={reason}
+                            className="text-[10px] px-1.5 py-0.5 rounded border bg-white/[0.03] text-neutral-300 border-white/[0.08]"
                           >
-                            {item.ok ? <CheckCircle2 size={10} /> : <XCircle size={10} />}
-                            {item.label}
+                            {reason}
                           </span>
                         ))}
+
+                        {fw.extractedUrl && (
+                          <a
+                            href={fw.extractedUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="text-[10px] font-semibold px-2 py-0.5 rounded border bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border-cyan-500/30 inline-flex items-center gap-1 transition-colors"
+                            title={`Inspect ${fw.extractedUrl}`}
+                          >
+                            <ExternalLink size={10} /> Inspect Site
+                          </a>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={(e) => handleCopyQuickPitch(job, fw, e)}
+                          className={`text-[10px] font-semibold px-2 py-0.5 rounded border inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                            copiedPitchId === job.id
+                              ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                              : "bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border-purple-500/30"
+                          }`}
+                          title="Copy 3-sentence quick pitch for this project"
+                        >
+                          {copiedPitchId === job.id ? <Check size={10} /> : <Copy size={10} />}
+                          {copiedPitchId === job.id ? "Copied!" : "Copy Quick Pitch"}
+                        </button>
                       </div>
                     )}
                   </div>

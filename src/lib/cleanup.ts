@@ -72,6 +72,7 @@ async function pruneGhostFreelancerLeads(
             budgetMaxUsd: number | null;
             bidCount: number | null;
             paymentVerified: boolean;
+            depositMade: boolean;
             description: string | null;
           }> = [];
 
@@ -109,7 +110,8 @@ async function pruneGhostFreelancerLeads(
                 budgetMinUsd: typeof min === 'number' ? Math.round(min * exchangeRate * 100) / 100 : null,
                 budgetMaxUsd: typeof max === 'number' ? Math.round(max * exchangeRate * 100) / 100 : null,
                 bidCount: typeof p.bid_stats?.bid_count === 'number' ? p.bid_stats.bid_count : null,
-                paymentVerified: Boolean(p.is_escrow_project),
+                paymentVerified: Boolean(p.is_escrow_project || p.deposit_made),
+                depositMade: Boolean(p.deposit_made || p.is_escrow_project),
                 description: typeof p.preview_description === 'string' ? p.preview_description : null,
               });
             }
@@ -141,6 +143,7 @@ async function pruneGhostFreelancerLeads(
                     budgetMaxUsd: u.budgetMaxUsd,
                     bidCount: u.bidCount,
                     ...(u.paymentVerified ? { paymentVerified: true } : {}),
+                    ...(u.depositMade ? { depositMade: true } : {}),
                     ...(u.description ? { description: u.description } : {}),
                   },
                 })

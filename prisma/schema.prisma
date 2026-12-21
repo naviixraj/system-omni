@@ -24,6 +24,7 @@ model Lead {
   budgetMaxUsd    Float?
   bidCount        Int?
   paymentVerified Boolean  @default(false)
+  depositMade     Boolean  @default(false)
   description     String?
   postedAt        DateTime?
   expiresAt       DateTime?

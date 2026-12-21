@@ -41,7 +41,8 @@ export async function scrapeMarketplaces() {
       const budgetMinUsd = typeof min === 'number' ? Math.round(min * exchangeRate * 100) / 100 : null;
       const budgetMaxUsd = typeof max === 'number' ? Math.round(max * exchangeRate * 100) / 100 : null;
       const bidCount = typeof p.bid_stats?.bid_count === 'number' ? p.bid_stats.bid_count : null;
-      const paymentVerified = Boolean(p.is_escrow_project);
+      const paymentVerified = Boolean(p.is_escrow_project || p.deposit_made);
+      const depositMade = Boolean(p.deposit_made || p.is_escrow_project);
       const description = typeof p.preview_description === 'string' ? p.preview_description : null;
 
       const url = `https://www.freelancer.com/projects/${p.seo_url}`;
@@ -64,6 +65,7 @@ export async function scrapeMarketplaces() {
             budgetMaxUsd,
             bidCount,
             paymentVerified,
+            depositMade,
             description,
             url,
             leadType: 'GLOBAL',
@@ -82,6 +84,7 @@ export async function scrapeMarketplaces() {
             budgetMaxUsd,
             bidCount,
             ...(paymentVerified ? { paymentVerified: true } : {}),
+            ...(depositMade ? { depositMade: true } : {}),
             ...(description && !exists.description ? { description } : {}),
           },
         });
